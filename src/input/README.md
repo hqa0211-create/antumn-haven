@@ -1,3 +1,3 @@
 # src/input
 
-(Phase 1) Touch gestures, virtual joystick, action-button mapping, keyboard for desktop development. Produces abstract input actions, never game effects.
+Touch gestures (floating joystick, drag-to-look, pinch zoom, tap-to-move) and keyboard/mouse for desktop development. Produces abstract input (move vector, look/zoom deltas, taps), never game effects. Action buttons come with interaction (Phase 3).

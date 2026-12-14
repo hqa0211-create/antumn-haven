@@ -6,7 +6,9 @@ landscape, touch-first, installable as a PWA.
 Stack: TypeScript · Vite · Three.js (WebGL2) · Preact · IndexedDB · Workbox PWA.
 See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for the design and roadmap.
 
-> Status: **Phase 0 (foundation)**. Landing screen, PWA shell and tooling only. No gameplay yet.
+> Status: **Phase 1 (3D world foundation)**. A playable 3D autumn valley: farm, forest, lake,
+> village and a hidden glade, with touch controls and three quality presets. Farming, inventory
+> and the other gameplay systems come in later phases (see the roadmap).
 
 ## Scripts
 
@@ -30,7 +32,8 @@ The workflow is designed to run entirely from the iPad:
 2. Vercel builds every branch automatically and posts a **preview URL** over HTTPS.
 3. Open the URL in Safari on the iPad. The build label (bottom-right) shows the version, commit
    and environment, so you always know which build you are looking at.
-4. Tap the build label, or add `?debug` to the URL, to open the **Device info** panel.
+4. Tap the build label, or add `?debug` to the URL, to open the **Device info** panel. In the
+   game, `?debug` also shows the performance overlay (it can be turned on in Settings too).
 5. Uncaught errors appear in an on-screen panel with a **Copy** button: paste the text into a
    bug report.
 6. To test as an installed app: Safari → Share → **Add to Home Screen**. The game launches full
@@ -57,8 +60,11 @@ src/
   core/         engine-agnostic building blocks (boot runner, RNG, …)
   platform/     device capabilities, iOS touch guards, error overlay, storage, service worker
   ui/           Preact screens, components and styles
-  input/ render/ assets/ world/ entities/ player/ camera/
-  interaction/ gameplay/ data/ save/ audio/ debug/   ← later phases (see each README.md)
+  game/         Game: owns the renderer, the loop and the world; the UI talks to it through signals
+  world/        valley layout, terrain, water, sky, vegetation, props, effects, collision
+  actors/       the player (model + controller); NPCs and animals later
+  camera/ input/ render/
+  assets/ interaction/ gameplay/ data/ save/ audio/ debug/   ← later phases (see each README.md)
 tests/          Vitest unit tests (mirrors src/)
 public/icons/   PWA + iPad icons (generated from icon.svg by tools/generate-icons.mjs)
 tools/          developer scripts

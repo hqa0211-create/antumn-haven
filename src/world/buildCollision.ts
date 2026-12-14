@@ -1,0 +1,68 @@
+import { CollisionWorld } from './collision';
+import {
+  BRIDGE,
+  COTTAGE,
+  DOCK,
+  FARM,
+  FARM_GATE,
+  HAY_BALES,
+  LANTERNS,
+  MAX_WALK_HEIGHT,
+  SCARECROW,
+  SIGNPOST,
+  VILLAGE_HOUSES,
+  WELL,
+} from './layout/valley';
+import type { ValleyScatter } from './scatter';
+import type { Heightfield } from './terrain/heightfield';
+
+/** Builds the collision world for the valley from the layout and the vegetation scatter. */
+export function buildCollision(hf: Heightfield, scatter: ValleyScatter): CollisionWorld {
+  const world = new CollisionWorld(hf);
+
+  for (const t of scatter.trees) {
+    if (t.y > MAX_WALK_HEIGHT + 1) continue;
+    world.addCircle(t.x, t.z, (t.species === 'pine' ? 0.42 : 0.38) * t.scale);
+  }
+  for (const r of scatter.rocks) world.addCircle(r.x, r.z, 0.62 * r.scale);
+  for (const s of scatter.standingStones) world.addCircle(s.x, s.z, 0.45 * s.scale);
+
+  // Buildings.
+  world.addBox(
+    COTTAGE.x,
+    COTTAGE.z,
+    COTTAGE.width / 2 + 0.25,
+    COTTAGE.depth / 2 + 0.25,
+    COTTAGE.rotY,
+  );
+  for (const px of [-2.6, 2.6])
+    world.addCircle(COTTAGE.x + px, COTTAGE.z + COTTAGE.depth / 2 + 1.9, 0.18);
+  for (const h of VILLAGE_HOUSES)
+    world.addBox(h.x, h.z, h.width / 2 + 0.2, h.depth / 2 + 0.2, h.rotY);
+  world.addCircle(WELL.x, WELL.z, 1.15);
+
+  // Farm fence (gap on the west side for the gate).
+  const hw = FARM.width / 2;
+  const hd = FARM.depth / 2;
+  const t = 0.12;
+  world.addBox(FARM.x, FARM.z - hd, hw, t, 0);
+  world.addBox(FARM.x, FARM.z + hd, hw, t, 0);
+  world.addBox(FARM.x + hw, FARM.z, t, hd, 0);
+  const westX = FARM.x - hw;
+  const gateTop = FARM_GATE.z - FARM_GATE.width / 2;
+  const gateBottom = FARM_GATE.z + FARM_GATE.width / 2;
+  const topLen = gateTop - (FARM.z - hd);
+  const bottomLen = FARM.z + hd - gateBottom;
+  world.addBox(westX, FARM.z - hd + topLen / 2, t, topLen / 2, 0);
+  world.addBox(westX, gateBottom + bottomLen / 2, t, bottomLen / 2, 0);
+
+  // Small props.
+  for (const l of LANTERNS) world.addCircle(l.x, l.z, 0.22);
+  world.addCircle(SIGNPOST.x, SIGNPOST.z, 0.22);
+  world.addCircle(SCARECROW.x, SCARECROW.z, 0.3);
+  for (const b of HAY_BALES) world.addCircle(b.x, b.z, 0.75);
+
+  world.addWalkSurface(BRIDGE);
+  world.addWalkSurface(DOCK);
+  return world;
+}

@@ -1,0 +1,473 @@
+import { signal } from '@preact/signals';
+import {
+  ACESFilmicToneMapping,
+  Color,
+  type Material,
+  Mesh,
+  MeshBasicMaterial,
+  PCFShadowMap,
+  PerspectiveCamera,
+  Raycaster,
+  RingGeometry,
+  Scene,
+  SRGBColorSpace,
+  Vector2,
+  Vector3,
+  WebGLRenderer,
+} from 'three';
+import { PlayerController } from '../actors/player/PlayerController';
+import { PlayerModel } from '../actors/player/PlayerModel';
+import { CameraRig } from '../camera/CameraRig';
+import { type BootStep, runBootSteps } from '../core/boot';
+import { GameLoop } from '../core/GameLoop';
+import { InputManager } from '../input/InputManager';
+import { AdaptiveResolution } from '../render/adaptiveResolution';
+import { createMaterials, sharedUniforms, type WorldMaterials } from '../render/materials';
+import {
+  type DeviceHints,
+  type QualityPreset,
+  type QualitySetting,
+  resolveQuality,
+} from '../render/quality';
+import { buildCollision } from '../world/buildCollision';
+import type { CollisionWorld } from '../world/collision';
+import { ChimneySmoke } from '../world/effects/ChimneySmoke';
+import { FallingLeaves } from '../world/effects/FallingLeaves';
+import { COTTAGE, SPAWN } from '../world/layout/valley';
+import { createProps, type PropsHandle } from '../world/props/Props';
+import { scatterValley } from '../world/scatter';
+import { Environment, PALETTE, SUN_DIRECTION } from '../world/sky/Environment';
+import { Heightfield } from '../world/terrain/heightfield';
+import { createTerrain } from '../world/terrain/TerrainMesh';
+import { Vegetation } from '../world/vegetation/Vegetation';
+import { createWater, type WaterHandle } from '../world/water/Water';
+import { type ZoneId, zoneAt } from '../world/zones';
+
+export interface GameStats {
+  fps: number;
+  frameMs: number;
+  pixelRatio: number;
+  drawCalls: number;
+  triangles: number;
+  quality: string;
+}
+
+export interface GameOptions {
+  readonly container: HTMLElement;
+  readonly quality: QualitySetting;
+  readonly device: DeviceHints;
+  readonly onProgress?: (progress: number, label: string) => void;
+  readonly onContextLost?: () => void;
+}
+
+const nextFrame = () => new Promise<void>((r) => setTimeout(r, 0));
+
+/**
+ * The 3D game: owns the renderer, scene, world, player, camera and input, and runs the loop.
+ * The UI talks to it through signals (`stats`, `zone`) and a few methods.
+ */
+export class Game {
+  readonly stats = signal<GameStats>({
+    fps: 0,
+    frameMs: 0,
+    pixelRatio: 1,
+    drawCalls: 0,
+    triangles: 0,
+    quality: '',
+  });
+  readonly zone = signal<ZoneId>('farm');
+  readonly hasMoved = signal(false);
+
+  private renderer!: WebGLRenderer;
+  private readonly scene = new Scene();
+  private readonly camera = new PerspectiveCamera(36, 1, 0.3, 450);
+  private rig!: CameraRig;
+  private input!: InputManager;
+  private loop!: GameLoop;
+  private materials!: WorldMaterials;
+  private heightfield!: Heightfield;
+  private collision!: CollisionWorld;
+  private env!: Environment;
+  private water!: WaterHandle;
+  private vegetation!: Vegetation;
+  private props!: PropsHandle;
+  private smoke!: ChimneySmoke;
+  private leaves!: FallingLeaves;
+  private player!: PlayerController;
+  private model!: PlayerModel;
+  private marker!: Mesh;
+  private adaptive!: AdaptiveResolution;
+  private quality: QualityPreset;
+  private resizeObserver: ResizeObserver | null = null;
+
+  private time = 0;
+  private statsTimer = 0;
+  private frames = 0;
+  private zoneTimer = 0;
+  private readonly focus = new Vector3();
+  private readonly raycaster = new Raycaster();
+  private readonly ndc = new Vector2();
+  private disposed = false;
+
+  private constructor(private readonly opts: GameOptions) {
+    this.quality = resolveQuality(opts.quality, opts.device);
+  }
+
+  static async create(opts: GameOptions): Promise<Game> {
+    const game = new Game(opts);
+    await game.build();
+    return game;
+  }
+
+  private async build(): Promise<void> {
+    const { container } = this.opts;
+    const q = this.quality;
+    const steps: BootStep[] = [
+      {
+        id: 'renderer',
+        label: 'Lighting the lanterns',
+        run: () => {
+          this.renderer = new WebGLRenderer({
+            antialias: q.antialias,
+            powerPreference: 'high-performance',
+            stencil: false,
+          });
+          const r = this.renderer;
+          r.outputColorSpace = SRGBColorSpace;
+          r.toneMapping = ACESFilmicToneMapping;
+          r.toneMappingExposure = 1.05;
+          r.shadowMap.enabled = q.shadows;
+          r.shadowMap.type = PCFShadowMap;
+          r.domElement.className = 'game-canvas';
+          r.domElement.addEventListener('webglcontextlost', this.onContextLost);
+          container.prepend(r.domElement);
+          this.adaptive = new AdaptiveResolution(q.minPixelRatio, q.maxPixelRatio, q.pixelRatio);
+          this.applyPixelRatio();
+          this.materials = createMaterials();
+        },
+      },
+      {
+        id: 'terrain',
+        label: 'Shaping the valley',
+        weight: 3,
+        run: () => {
+          this.heightfield = new Heightfield();
+          this.scene.add(createTerrain(this.heightfield, this.materials.flat));
+          this.env = new Environment(this.scene, q);
+        },
+      },
+      {
+        id: 'water',
+        label: 'Filling the lake',
+        run: () => {
+          this.water = createWater(this.heightfield);
+          this.water.setSun(SUN_DIRECTION, PALETTE.sun);
+          this.scene.add(this.water.mesh);
+        },
+      },
+      {
+        id: 'trees',
+        label: 'Planting autumn trees',
+        weight: 3,
+        run: () => {
+          const scatter = scatterValley(this.heightfield);
+          this.collision = buildCollision(this.heightfield, scatter);
+          this.vegetation = new Vegetation(scatter, this.materials, q);
+          this.scene.add(this.vegetation.group);
+        },
+      },
+      {
+        id: 'cottage',
+        label: 'Building the cottage',
+        weight: 2,
+        run: () => {
+          this.props = createProps(this.heightfield, this.materials);
+          this.scene.add(this.props.group);
+          this.smoke = new ChimneySmoke(new Vector3(...this.props.chimney));
+          this.scene.add(this.smoke.mesh);
+          this.leaves = new FallingLeaves(q.fallingLeaves);
+          this.scene.add(this.leaves.mesh);
+        },
+      },
+      {
+        id: 'player',
+        label: 'Waking up',
+        run: () => {
+          this.player = new PlayerController(
+            this.collision,
+            SPAWN.x,
+            SPAWN.z,
+            Math.atan2(SPAWN.x - COTTAGE.x, SPAWN.z - COTTAGE.z),
+          );
+          this.model = new PlayerModel();
+          this.scene.add(this.model.root);
+          this.marker = new Mesh(
+            new RingGeometry(0.28, 0.4, 24).rotateX(-Math.PI / 2),
+            new MeshBasicMaterial({
+              color: new Color(0xfff1d0),
+              transparent: true,
+              opacity: 0.85,
+              depthWrite: false,
+            }),
+          );
+          this.marker.visible = false;
+          this.scene.add(this.marker);
+          this.rig = new CameraRig(this.camera);
+          this.input = new InputManager(container);
+          this.resize();
+          this.resizeObserver = new ResizeObserver(() => this.resize());
+          this.resizeObserver.observe(container);
+          this.syncPlayerView(1, 0);
+          this.rig.update(0, this.focus);
+        },
+      },
+      {
+        id: 'shaders',
+        label: 'Warming up',
+        weight: 2,
+        run: async () => {
+          this.env.follow(this.focus, this.camera.position);
+          this.vegetation.update(this.camera.position, this.focus);
+          try {
+            await this.renderer.compileAsync(this.scene, this.camera);
+          } catch {
+            this.renderer.compile(this.scene, this.camera);
+          }
+        },
+      },
+    ];
+
+    const result = await runBootSteps(
+      steps.map((s) => ({
+        ...s,
+        run: async () => {
+          await nextFrame();
+          await s.run();
+        },
+      })),
+      (p) => this.opts.onProgress?.(p.progress, p.label),
+    );
+    if (!result.ok)
+      throw result.error instanceof Error ? result.error : new Error(String(result.error));
+
+    this.loop = new GameLoop(
+      (dt) => this.step(dt),
+      (alpha, dt) => this.render(alpha, dt),
+    );
+    document.addEventListener('visibilitychange', this.onVisibility);
+    this.loop.start();
+  }
+
+  // ---------------------------------------------------------------- simulation
+
+  private readonly worldMove = { x: 0, z: 0 };
+
+  private step(dt: number): void {
+    const stick = this.input.readMove();
+    const { fx, fz, rx, rz } = this.rig.groundAxes();
+    this.worldMove.x = rx * stick.x + fx * stick.y;
+    this.worldMove.z = rz * stick.x + fz * stick.y;
+    this.player.step(dt, this.worldMove);
+  }
+
+  // ---------------------------------------------------------------- rendering
+
+  private syncPlayerView(alpha: number, dt: number): void {
+    const p = this.player;
+    const x = p.prevX + (p.x - p.prevX) * alpha;
+    const y = p.prevY + (p.y - p.prevY) * alpha;
+    const z = p.prevZ + (p.z - p.prevZ) * alpha;
+    this.model.root.position.set(x, y, z);
+    this.model.root.rotation.y = p.prevYaw + wrap(p.yaw - p.prevYaw) * alpha;
+    this.model.update(dt, p.speed, p.turnRate);
+    this.focus.set(x, y, z);
+  }
+
+  private render(alpha: number, dt: number): void {
+    this.time += dt;
+    sharedUniforms.uTime.value = this.time;
+
+    // Taps → walk there.
+    for (const tap of this.input.consumeTaps()) this.handleTap(tap.x, tap.y);
+    const look = this.input.consumeLook();
+    if (look.dx || look.dy) this.rig.rotate(look.dx, look.dy);
+    const zoom = this.input.consumeZoom();
+    if (zoom !== 1) this.rig.zoom(zoom);
+
+    this.syncPlayerView(alpha, dt);
+    this.rig.update(dt, this.focus);
+    this.env.follow(this.focus, this.camera.position);
+    this.vegetation.update(this.camera.position, this.focus);
+    this.leaves.update(this.focus);
+    this.smoke.update(this.time);
+    this.props.rowboat.position.y = -0.12 + Math.sin(this.time * 1.3) * 0.04;
+    this.props.rowboat.rotation.z = Math.sin(this.time * 0.9) * 0.03;
+
+    const target = this.player.moveTarget;
+    this.marker.visible = target !== null;
+    if (target) {
+      this.marker.position.set(
+        target.x,
+        this.collision.groundHeight(target.x, target.z) + 0.05,
+        target.z,
+      );
+      this.marker.scale.setScalar(1 + Math.sin(this.time * 6) * 0.12);
+    }
+
+    this.renderer.render(this.scene, this.camera);
+
+    if (this.adaptive.update(dt * 1000)) this.applyPixelRatio();
+    this.trackStats(dt);
+  }
+
+  private trackStats(dt: number): void {
+    this.frames++;
+    this.statsTimer += dt;
+    this.zoneTimer += dt;
+    if (this.zoneTimer > 0.5) {
+      this.zoneTimer = 0;
+      const z = zoneAt(this.player.x, this.player.z);
+      if (z !== this.zone.value) this.zone.value = z;
+      if (!this.hasMoved.value && this.input.hasMoved) this.hasMoved.value = true;
+    }
+    if (this.statsTimer >= 0.5) {
+      const info = this.renderer.info.render;
+      this.stats.value = {
+        fps: Math.round(this.frames / this.statsTimer),
+        frameMs: Math.round(this.adaptive.averageFrameMs * 10) / 10,
+        pixelRatio: this.renderer.getPixelRatio(),
+        drawCalls: info.calls,
+        triangles: info.triangles,
+        quality: this.quality.label,
+      };
+      this.frames = 0;
+      this.statsTimer = 0;
+    }
+  }
+
+  /** Screen tap → find the ground point under it → walk there. */
+  private handleTap(sx: number, sy: number): void {
+    const el = this.renderer.domElement;
+    this.ndc.set((sx / el.clientWidth) * 2 - 1, -(sy / el.clientHeight) * 2 + 1);
+    this.raycaster.setFromCamera(this.ndc, this.camera);
+    const hit = this.groundHit(this.raycaster.ray.origin, this.raycaster.ray.direction);
+    if (hit) this.player.moveTo(hit.x, hit.z);
+  }
+
+  /** Ray-marches the heightfield (cheaper than raycasting the terrain mesh). */
+  private groundHit(origin: Vector3, dir: Vector3): Vector3 | null {
+    const p = origin.clone();
+    let prevAbove = true;
+    let t = 0;
+    for (let i = 0; i < 600 && t < 200; i++) {
+      t += 0.35;
+      p.copy(origin).addScaledVector(dir, t);
+      const above = p.y > this.collision.groundHeight(p.x, p.z);
+      if (!above && prevAbove) {
+        // Refine between the last two samples.
+        let lo = t - 0.35;
+        let hi = t;
+        for (let k = 0; k < 8; k++) {
+          const mid = (lo + hi) / 2;
+          p.copy(origin).addScaledVector(dir, mid);
+          if (p.y > this.collision.groundHeight(p.x, p.z)) lo = mid;
+          else hi = mid;
+        }
+        return p.copy(origin).addScaledVector(dir, hi);
+      }
+      prevAbove = above;
+    }
+    return null;
+  }
+
+  // ---------------------------------------------------------------- settings & lifecycle
+
+  setQuality(setting: QualitySetting): void {
+    const q = resolveQuality(setting, this.opts.device);
+    const shadowsChanged = q.shadows !== this.quality.shadows;
+    this.quality = q;
+    this.env.applyQuality(q);
+    this.vegetation.applyQuality(q);
+    this.leaves.setCount(q.fallingLeaves);
+    this.adaptive.configure(q.minPixelRatio, q.maxPixelRatio, q.pixelRatio);
+    this.applyPixelRatio();
+    if (shadowsChanged) {
+      this.renderer.shadowMap.enabled = q.shadows;
+      this.scene.traverse((o) => {
+        const m = (o as Mesh).material as Material | Material[] | undefined;
+        for (const mat of Array.isArray(m) ? m : m ? [m] : []) mat.needsUpdate = true;
+      });
+    }
+  }
+
+  private applyPixelRatio(): void {
+    const device = window.devicePixelRatio || 1;
+    this.renderer.setPixelRatio(Math.min(this.adaptive.value, device));
+  }
+
+  private resize(): void {
+    const { clientWidth: w, clientHeight: h } = this.opts.container;
+    if (w === 0 || h === 0) return;
+    this.renderer.setSize(w, h, false);
+    this.camera.aspect = w / h;
+    // Portrait phones would see too little; widen the view slightly on narrow screens.
+    this.camera.fov = w / h < 1.4 ? 42 : 36;
+    this.camera.updateProjectionMatrix();
+  }
+
+  private readonly onVisibility = (): void => {
+    if (document.hidden) this.loop.stop();
+    else this.loop.start();
+  };
+
+  private readonly onContextLost = (e: Event): void => {
+    e.preventDefault();
+    this.loop?.stop();
+    this.opts.onContextLost?.();
+  };
+
+  /** For automated tests and the debug overlay. */
+  get debug() {
+    return {
+      player: this.player,
+      rig: this.rig,
+      collision: this.collision,
+      renderer: this.renderer,
+      teleport: (x: number, z: number) => {
+        this.player.x = this.player.prevX = x;
+        this.player.z = this.player.prevZ = z;
+        this.player.y = this.player.prevY = this.collision.groundHeight(x, z);
+      },
+    };
+  }
+
+  dispose(): void {
+    if (this.disposed) return;
+    this.disposed = true;
+    this.loop?.stop();
+    document.removeEventListener('visibilitychange', this.onVisibility);
+    this.resizeObserver?.disconnect();
+    this.input?.dispose();
+    this.vegetation?.dispose();
+    this.props?.dispose();
+    this.smoke?.dispose();
+    this.leaves?.dispose();
+    this.model?.dispose();
+    this.env?.dispose();
+    this.scene.traverse((o) => {
+      const mesh = o as Mesh;
+      if (mesh.isMesh) {
+        mesh.geometry.dispose();
+        const m = mesh.material;
+        for (const mat of Array.isArray(m) ? m : [m]) mat.dispose();
+      }
+    });
+    if (this.renderer) {
+      this.renderer.domElement.removeEventListener('webglcontextlost', this.onContextLost);
+      this.renderer.dispose();
+      this.renderer.domElement.remove();
+    }
+  }
+}
+
+const wrap = (a: number): number => Math.atan2(Math.sin(a), Math.cos(a));

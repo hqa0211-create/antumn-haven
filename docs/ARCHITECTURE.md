@@ -38,7 +38,8 @@ the original vision. No feature below is removed or simplified without the owner
 ```
 UI (Preact)               src/ui
 Gameplay modules          src/gameplay/*, src/data
-World & entities          src/world, src/entities, src/player, src/camera, src/interaction
+World & actors            src/world, src/actors, src/camera, src/interaction
+Game orchestration        src/game (owns the renderer, loop and world; talks to the UI via signals)
 Engine services           src/core, src/input, src/render, src/assets, src/audio, src/save, src/platform
 ```
 
@@ -62,9 +63,9 @@ Every gameplay module has four parts: `*.state.ts` (data), `*.system.ts` (rules,
 ## Roadmap
 
 0. Foundation (tooling, PWA, Vercel, landing screen) ← **done**
-1. Rendering & control vertical slice: a beautiful, playable 3D slice that runs smoothly and
-   stably on the real iPad (renderer, quality presets, terrain, camera, joystick). Visual quality
-   and stability on the device come first; tree counts and 60 FPS are not fixed acceptance gates.
+1. 3D world foundation: a beautiful, playable 3D valley that runs smoothly and stably on the real
+   iPad (renderer, quality presets, terrain, camera, joystick). Visual quality and stability on
+   the device come first; tree counts and 60 FPS are not fixed acceptance gates. ← **in review**
 2. Core architecture & save system
 3. Interaction, inventory, gathering
 4. Farming (plant, water, grow, harvest; crop data)
@@ -78,3 +79,75 @@ Every gameplay module has four parts: `*.state.ts` (data), `*.system.ts` (rules,
 The day/night cycle (Phase 2) and the economy (first used in Phase 4) are built where they are
 first needed. Every phase is delivered as a pull request and merged into `main` before the next
 phase starts.
+
+## Phase 1: the 3D world foundation
+
+**The valley (150 m × 150 m).** One connected, handcrafted map. All layout data is in
+`src/world/layout/valley.ts`.
+
+| Area                                                         | Location                                    |
+| ------------------------------------------------------------ | ------------------------------------------- |
+| Haven Farm: cottage, fenced fields, pumpkin patch, scarecrow | centre                                      |
+| Mirror Lake: dock and rowboat                                | north-east                                  |
+| Autumn Forest, with the river and its bridge                 | west and south                              |
+| Maplewood Village: three houses and a well                   | west                                        |
+| Hidden Glade: standing stones, a pond, glowing mushrooms     | reached by a hidden trail to the south-east |
+
+Dirt paths connect every area. Rim hills close the map, so there are no invisible walls.
+
+**Determinism.** The terrain (`heightfield.ts`) and the scatter of trees, rocks and plants
+(`scatter.ts`) are pure functions of the layout and a seed, so no Three.js is involved. Tests flood-fill the
+collision world to prove that every area can be reached on foot from the spawn point.
+
+**Collision (`collision.ts`).**
+
+- Colliders are circles and oriented boxes stored in a spatial hash.
+- The bridge and dock are walk surfaces.
+- Water and steep rim hills are not walkable.
+- The player is pushed out first, then slides along walls.
+
+**Rendering.**
+
+- Everything is vertex-coloured, flat-shaded low-poly geometry built in code by `part()` and
+  `mergeParts()`.
+- Static props are merged into a few meshes.
+- Trees, rocks, grass and flowers are `InstancedMesh`es. Trees are grouped in 25 m cells with
+  near and far LODs, and grass in 20 m cells. Each cell is culled by distance and by the camera
+  frustum.
+- Wind sways foliage and grass on the GPU (`onBeforeCompile`).
+- Water, the sky dome and the falling leaves are small custom shaders.
+- The sun's shadow map follows the player.
+
+**Quality presets (`render/quality.ts`).** Performance, Balanced and Beautiful each set:
+
+- the pixel-ratio range,
+- antialiasing,
+- shadow size and softness,
+- grass density and grass radius,
+- the tree LOD distance,
+- the draw distance,
+- the fog distance,
+- the number of falling leaves.
+
+"Auto" picks Beautiful on iPad and desktop, and Balanced or Performance on phones.
+`AdaptiveResolution` then lowers the pixel ratio within the preset's range when frames run
+slower than about 48 FPS. It raises it again slowly when there is headroom.
+
+**Controls.**
+
+- **Floating joystick:** in the left 42 % of the screen.
+- **Look and zoom:** drag on the right side to rotate the camera; pinch to zoom.
+- **Tap to walk:** tap the ground to walk there.
+- **Keyboard (desktop development):** WASD or the arrow keys walk, Shift runs, Q and E rotate, and
+  the mouse wheel zooms.
+- **Running:** the analog stick walks below 85 % deflection and runs above it.
+
+**The player.**
+
+- An original chibi villager, built procedurally from 8 merged meshes, one per animated part.
+- Idle, walk and run animations are procedural.
+- A soft silhouette shows the player through roofs and tree canopies.
+- `PlayerModel` can later be swapped for a rigged asset without changing `PlayerController`.
+
+**Debugging on the iPad.** Add `?debug` to the URL. It shows FPS, frame time, draw calls,
+triangles and the pixel ratio, and exposes `window.__autumnHaven`.

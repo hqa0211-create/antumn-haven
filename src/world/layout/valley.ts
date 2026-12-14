@@ -1,0 +1,242 @@
+import type { Vec2 } from '../../core/math';
+
+/**
+ * The handcrafted AUTUMN HAVEN valley: 150 m × 150 m, centred on the origin.
+ * Coordinates: +x = east, +z = south (north is −z). Units are metres.
+ *
+ * Everything that shapes the world — terrain brushes, paths, buildings, vegetation zones —
+ * reads from this file, so the layout can be tuned (or a second region added) as data.
+ */
+
+export const WORLD_SEED = 1029;
+export const WORLD_SIZE = 150;
+export const WORLD_HALF = WORLD_SIZE / 2;
+/** Terrain vertex spacing (m). Low-poly faceted look + cheap. */
+export const TERRAIN_RES = 1.5;
+export const WATER_LEVEL = 0;
+/** Players can walk up to this distance from the centre on each axis. */
+export const PLAYABLE_HALF = 70;
+/** Terrain higher than this is the valley's surrounding hills (not walkable). */
+export const MAX_WALK_HEIGHT = 6.5;
+/** Minimum terrain height above the water surface that counts as dry land. */
+export const SHORE_MARGIN = 0.12;
+
+export interface RectArea {
+  readonly x: number;
+  readonly z: number;
+  readonly width: number;
+  readonly depth: number;
+}
+
+export interface CircleArea {
+  readonly x: number;
+  readonly z: number;
+  readonly radius: number;
+}
+
+export interface PathDef {
+  readonly id: string;
+  readonly points: readonly Vec2[];
+  readonly width: number;
+  /** `trail` paths are narrow and faint (e.g. the hidden glade trail). */
+  readonly style: 'road' | 'trail';
+}
+
+export interface DeckDef {
+  readonly id: string;
+  readonly x: number;
+  readonly z: number;
+  /** Length along the deck's local z axis. */
+  readonly length: number;
+  readonly width: number;
+  readonly rotY: number;
+  /** Walking surface height. */
+  readonly height: number;
+}
+
+export interface HouseDef {
+  readonly id: string;
+  readonly x: number;
+  readonly z: number;
+  readonly width: number;
+  readonly depth: number;
+  /** Door faces local +z, rotated by rotY. */
+  readonly rotY: number;
+  readonly variant: number;
+}
+
+export const SPAWN: Vec2 = { x: 6, z: 5.5 };
+
+export const COTTAGE: HouseDef = {
+  id: 'cottage',
+  x: 6,
+  z: -2,
+  width: 7,
+  depth: 6,
+  rotY: 0,
+  variant: 0,
+};
+
+/** The player's farm fields (fenced, east of the cottage). */
+export const FARM: RectArea = { x: 23, z: 2, width: 16, depth: 13 };
+/** Gap in the west fence of the farm, facing the cottage. */
+export const FARM_GATE = { z: 2, width: 3 };
+export const PUMPKIN_PATCH: CircleArea = { x: -2, z: 11, radius: 3.6 };
+
+export const LAKE = { x: 32, z: 44, rx: 22, rz: 16 } as const;
+
+export const RIVER = {
+  halfWidth: 2.4,
+  points: [
+    { x: -20, z: -82 },
+    { x: -16, z: -56 },
+    { x: -22, z: -38 },
+    { x: -14, z: -20 },
+    { x: -10, z: -2 },
+    { x: -6, z: 16 },
+    { x: 4, z: 28 },
+    { x: 16, z: 38 },
+  ] as const satisfies readonly Vec2[],
+} as const;
+
+export const BRIDGE: DeckDef = {
+  id: 'bridge',
+  x: -10,
+  z: -2,
+  length: 11,
+  width: 2.8,
+  // Deck runs east–west across the river (local z → world x).
+  rotY: Math.PI / 2,
+  height: 1.3,
+};
+
+export const DOCK: DeckDef = {
+  id: 'dock',
+  x: 24,
+  z: 32.5,
+  length: 11,
+  width: 2.3,
+  rotY: 0,
+  height: 0.72,
+};
+
+export const VILLAGE: CircleArea = { x: -46, z: 4, radius: 12 };
+export const WELL: Vec2 = { x: -46, z: 4 };
+
+const facing = (hx: number, hz: number, tx: number, tz: number): number =>
+  Math.atan2(tx - hx, tz - hz);
+
+export const VILLAGE_HOUSES: readonly HouseDef[] = [
+  { id: 'house-a', x: -54, z: -6, width: 5.5, depth: 5, variant: 1, rotY: facing(-54, -6, -46, 4) },
+  { id: 'house-b', x: -37, z: -7, width: 5, depth: 4.6, variant: 2, rotY: facing(-37, -7, -46, 4) },
+  {
+    id: 'house-c',
+    x: -57,
+    z: 11,
+    width: 5.2,
+    depth: 4.8,
+    variant: 3,
+    rotY: facing(-57, 11, -46, 4),
+  },
+];
+
+/** Secret clearing in the north-east forest, reached by a faint trail. */
+export const HIDDEN_GLADE: CircleArea = { x: 46, z: -48, radius: 8.5 };
+export const GLADE_POND: CircleArea = { x: 48, z: -50, radius: 3.2 };
+/** Two big boulders that frame the hidden trail's entrance. */
+export const GLADE_GATE_ROCKS: readonly Vec2[] = [
+  { x: 33.5, z: -44.4 },
+  { x: 33.5, z: -49.4 },
+];
+
+export const PATHS: readonly PathDef[] = [
+  {
+    id: 'cottage-dock',
+    width: 2.6,
+    style: 'road',
+    points: [
+      { x: 6, z: 2 },
+      { x: 8.5, z: 8 },
+      { x: 14, z: 15 },
+      { x: 20, z: 21 },
+      { x: 24, z: 27.5 },
+    ],
+  },
+  {
+    id: 'cottage-village',
+    width: 2.6,
+    style: 'road',
+    points: [
+      { x: 4, z: 2 },
+      { x: -3, z: -1 },
+      { x: -16, z: -2 },
+      { x: -26, z: 0 },
+      { x: -36, z: 3 },
+    ],
+  },
+  {
+    id: 'cottage-farm',
+    width: 2.2,
+    style: 'road',
+    points: [
+      { x: 8, z: 2 },
+      { x: 15.5, z: 2 },
+    ],
+  },
+  {
+    id: 'forest-road',
+    width: 2.4,
+    style: 'road',
+    points: [
+      { x: 5, z: -5 },
+      { x: 3, z: -16 },
+      { x: 6, z: -28 },
+      { x: 12, z: -40 },
+      { x: 10, z: -55 },
+      { x: 4, z: -64 },
+    ],
+  },
+  {
+    id: 'hidden-trail',
+    width: 1.5,
+    style: 'trail',
+    points: [
+      { x: 11.5, z: -43 },
+      { x: 20, z: -47.5 },
+      { x: 28, z: -46 },
+      { x: 34, z: -47 },
+      { x: 39, z: -47.6 },
+    ],
+  },
+];
+
+/** Small cosy scenery near the cottage and along paths. */
+export const LANTERNS: readonly Vec2[] = [
+  { x: 2.6, z: 1.5 },
+  { x: -18, z: -0.4 },
+  { x: -34, z: 4.8 },
+  { x: 18, z: 18.8 },
+  { x: 22.4, z: 26.4 },
+  { x: -40, z: -0.5 },
+  { x: -50, z: 9 },
+];
+
+export const SIGNPOST: Vec2 = { x: 1, z: 3.6 };
+export const SCARECROW: Vec2 = { x: 27, z: -0.5 };
+export const ROWBOAT = { x: 20.6, z: 35.5, rotY: 0.35 } as const;
+
+export const HAY_BALES: readonly (Vec2 & { rot: number })[] = [
+  { x: 12.4, z: -4.5, rot: 0.3 },
+  { x: 13.6, z: -2.6, rot: 1.2 },
+  { x: 31.8, z: -7.6, rot: 0.1 },
+];
+
+/** Rectangles kept clear of trees and rocks (buildings, yards, the farm). */
+export const CLEARINGS: readonly CircleArea[] = [
+  { x: COTTAGE.x, z: COTTAGE.z, radius: 9.5 },
+  { x: VILLAGE.x, z: VILLAGE.z, radius: VILLAGE.radius + 3 },
+  { x: PUMPKIN_PATCH.x, z: PUMPKIN_PATCH.z, radius: PUMPKIN_PATCH.radius + 1.5 },
+  { x: HIDDEN_GLADE.x, z: HIDDEN_GLADE.z, radius: HIDDEN_GLADE.radius - 0.5 },
+  { x: -10, z: -2, radius: 7 },
+  { x: 24, z: 27, radius: 4 },
+];

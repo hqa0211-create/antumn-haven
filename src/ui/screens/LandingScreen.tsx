@@ -14,16 +14,14 @@ export type LandingStatus =
 
 export interface LandingScreenProps {
   readonly status: LandingStatus;
-  readonly entered: boolean;
   readonly buildLabel: string;
   readonly capabilities: DeviceCapabilities | null;
   readonly initiallyShowDeviceInfo?: boolean;
   readonly onStart: () => void;
-  readonly onBack: () => void;
 }
 
 export function LandingScreen(props: LandingScreenProps) {
-  const { status, entered, buildLabel, capabilities, onStart, onBack } = props;
+  const { status, buildLabel, capabilities, onStart } = props;
   const [showInfo, setShowInfo] = useState(props.initiallyShowDeviceInfo ?? false);
 
   return (
@@ -40,20 +38,10 @@ export function LandingScreen(props: LandingScreenProps) {
             <ProgressBar progress={status.progress} label={status.label || 'Loading'} />
           )}
 
-          {status.kind === 'ready' && !entered && (
+          {status.kind === 'ready' && (
             <button type="button" class="btn btn--primary" onClick={onStart}>
               Tap to begin
             </button>
-          )}
-
-          {status.kind === 'ready' && entered && (
-            <div class="landing__notice" role="status">
-              <p>The valley is still being prepared.</p>
-              <p class="landing__notice-sub">The 3D world arrives in the next update.</p>
-              <button type="button" class="btn btn--ghost" onClick={onBack}>
-                Back
-              </button>
-            </div>
           )}
 
           {status.kind === 'error' && (

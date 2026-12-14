@@ -10,11 +10,9 @@ function mount(overrides: Partial<LandingScreenProps> = {}) {
   document.body.appendChild(container);
   const props: LandingScreenProps = {
     status: { kind: 'ready' },
-    entered: false,
     buildLabel: 'v0.1.0 · test',
     capabilities: null,
     onStart: vi.fn(),
-    onBack: vi.fn(),
     ...overrides,
   };
   void act(() => render(<LandingScreen {...props} />, container));

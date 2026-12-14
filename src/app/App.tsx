@@ -3,17 +3,20 @@ import { type BootProgress, type BootStep, runBootSteps } from '../core/boot';
 import { type DeviceCapabilities, detectCapabilities } from '../platform/capabilities';
 import { requestPersistentStorage } from '../platform/storage';
 import { RotatePrompt } from '../ui/components/RotatePrompt';
+import { GameScreen } from '../ui/screens/GameScreen';
 import { LandingScreen, type LandingStatus } from '../ui/screens/LandingScreen';
 import { buildInfo, formatBuildLabel } from './buildInfo';
+import { loadSettings, saveSettings, type Settings } from './settings';
 
 /**
- * Phase 0 application shell: boots, checks the device, shows the landing screen.
- * The full app state machine (Boot → Title → Loading → Playing ⇄ Paused) arrives in Phase 2.
+ * Application shell: boots and checks the device, shows the title screen, then hosts the game.
+ * The full app state machine (Title → Loading → Playing ⇄ Paused, saves) arrives in Phase 2.
  */
 export function App() {
   const [status, setStatus] = useState<LandingStatus>({ kind: 'booting', progress: 0, label: '' });
   const [caps, setCaps] = useState<DeviceCapabilities | null>(null);
-  const [entered, setEntered] = useState(false);
+  const [playing, setPlaying] = useState(false);
+  const [settings, setSettings] = useState<Settings>(loadSettings);
   const showDebug = useMemo(() => new URLSearchParams(location.search).has('debug'), []);
 
   useEffect(() => {
@@ -63,17 +66,29 @@ export function App() {
     };
   }, []);
 
+  const changeSettings = (s: Settings) => {
+    setSettings(s);
+    saveSettings(s);
+  };
+
   return (
     <div class="app-root">
-      <LandingScreen
-        status={status}
-        entered={entered}
-        buildLabel={formatBuildLabel(buildInfo)}
-        capabilities={caps}
-        initiallyShowDeviceInfo={showDebug}
-        onStart={() => setEntered(true)}
-        onBack={() => setEntered(false)}
-      />
+      {playing ? (
+        <GameScreen
+          capabilities={caps}
+          settings={settings}
+          onSettingsChange={changeSettings}
+          onExit={() => setPlaying(false)}
+        />
+      ) : (
+        <LandingScreen
+          status={status}
+          buildLabel={formatBuildLabel(buildInfo)}
+          capabilities={caps}
+          initiallyShowDeviceInfo={showDebug}
+          onStart={() => setPlaying(true)}
+        />
+      )}
       <RotatePrompt />
     </div>
   );
