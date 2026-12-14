@@ -1,0 +1,31 @@
+/* Design tokens — shared by all UI. */
+:root {
+  --c-bg: #2b1810;
+  --c-ink: #fff4e2;
+  --c-ink-soft: #f3d9b4;
+  --c-ink-muted: #c9a682;
+  --c-amber: #f2a93b;
+  --c-pumpkin: #e8742a;
+  --c-maple: #c8401f;
+  --c-gold: #f5c451;
+  --c-panel: rgb(43 24 16 / 0.82);
+  --c-panel-border: rgb(245 196 81 / 0.35);
+  --c-danger: #ff8a6b;
+
+  --font-display: ui-rounded, 'SF Pro Rounded', 'Nunito', system-ui, -apple-system, sans-serif;
+  --font-body: system-ui, -apple-system, 'Segoe UI', sans-serif;
+  --font-mono: ui-monospace, 'SF Mono', Menlo, monospace;
+
+  --radius-s: 10px;
+  --radius-m: 16px;
+  --radius-pill: 999px;
+
+  /* Comfortable touch target (Apple HIG minimum is 44pt). */
+  --touch-min: 52px;
+
+  /* iPad rounded-corner safe areas (viewport-fit=cover). */
+  --safe-top: env(safe-area-inset-top, 0px);
+  --safe-right: env(safe-area-inset-right, 0px);
+  --safe-bottom: env(safe-area-inset-bottom, 0px);
+  --safe-left: env(safe-area-inset-left, 0px);
+}
