@@ -29,6 +29,8 @@ export interface QualityPreset {
   readonly drawDistance: number;
   readonly fogFar: number;
   readonly fallingLeaves: number;
+  /** Point lights that lanterns and lamps cast at night (nearest to the player). */
+  readonly lanternLights: number;
 }
 
 export const QUALITY_PRESETS: Readonly<Record<QualityLevel, QualityPreset>> = {
@@ -48,6 +50,7 @@ export const QUALITY_PRESETS: Readonly<Record<QualityLevel, QualityPreset>> = {
     drawDistance: 70,
     fogFar: 95,
     fallingLeaves: 60,
+    lanternLights: 1,
   },
   balanced: {
     level: 'balanced',
@@ -65,6 +68,7 @@ export const QUALITY_PRESETS: Readonly<Record<QualityLevel, QualityPreset>> = {
     drawDistance: 90,
     fogFar: 120,
     fallingLeaves: 140,
+    lanternLights: 3,
   },
   beautiful: {
     level: 'beautiful',
@@ -82,6 +86,7 @@ export const QUALITY_PRESETS: Readonly<Record<QualityLevel, QualityPreset>> = {
     drawDistance: 120,
     fogFar: 150,
     fallingLeaves: 240,
+    lanternLights: 5,
   },
 };
 

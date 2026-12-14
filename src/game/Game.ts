@@ -24,8 +24,12 @@ import { GameLoop } from '../core/GameLoop';
 import { InputManager } from '../input/InputManager';
 import { AdaptiveResolution } from '../render/adaptiveResolution';
 import { createMaterials, sharedUniforms, type WorldMaterials } from '../render/materials';
+import { PerformanceMonitor } from '../render/performanceMonitor';
 import {
   type DeviceHints,
+  QUALITY_LEVELS,
+  QUALITY_PRESETS,
+  type QualityLevel,
   type QualityPreset,
   type QualitySetting,
   resolveQuality,
@@ -39,19 +43,28 @@ import { SaveManager } from '../save/SaveManager';
 import { SAVE_VERSION, type SaveData } from '../save/schema';
 import { createProps, type PropsHandle } from '../world/props/Props';
 import { scatterValley, type ValleyScatter } from '../world/scatter';
-import { Environment, PALETTE, SUN_DIRECTION } from '../world/sky/Environment';
+import { Environment } from '../world/sky/Environment';
 import { Heightfield } from '../world/terrain/heightfield';
 import { createTerrain } from '../world/terrain/TerrainMesh';
 import { Vegetation } from '../world/vegetation/Vegetation';
 import { createWater, type WaterHandle } from '../world/water/Water';
 import { type ZoneId, zoneAt } from '../world/zones';
+import { AnimalsFeature } from './features/AnimalsFeature';
+import { HotbarFeature } from './features/HotbarFeature';
+import { ProgressionFeature } from './features/ProgressionFeature';
+import type { GameEvent } from '../data/quests';
 import { BuildingFeature } from './features/BuildingFeature';
+import { DayNightFeature } from './features/DayNightFeature';
+import { SoundFeature } from './features/SoundFeature';
 import { FarmingFeature } from './features/FarmingFeature';
 import { FishingFeature } from './features/FishingFeature';
 import { GatheringFeature } from './features/GatheringFeature';
 
 /** Which feature the action button drives. */
-export type ActionFocus = 'gather' | 'farm' | 'fish' | 'chest';
+export type ActionFocus = 'gather' | 'farm' | 'fish' | 'chest' | 'animal' | 'shop' | 'sleep';
+
+/** Where the player goes to bed: just outside the cottage door. */
+const BED_SPOT = { x: COTTAGE.x, z: COTTAGE.z + COTTAGE.depth / 2 + 1.2 };
 
 export interface GameStats {
   fps: number;
@@ -60,15 +73,23 @@ export interface GameStats {
   drawCalls: number;
   triangles: number;
   quality: string;
+  /** Slowest frame in the last couple of seconds (ms). */
+  worstMs: number;
 }
 
 export interface GameOptions {
   readonly container: HTMLElement;
   readonly quality: QualitySetting;
   readonly sound: boolean;
+  readonly music: boolean;
+  readonly soundVolume: number;
+  readonly musicVolume: number;
   readonly device: DeviceHints;
   readonly onProgress?: (progress: number, label: string) => void;
+  /** The graphics context stayed lost (the UI offers a reload). */
   readonly onContextLost?: () => void;
+  /** The graphics came back by themselves (the UI hides its notice). */
+  readonly onContextRestored?: () => void;
 }
 
 const nextFrame = () => new Promise<void>((r) => setTimeout(r, 0));
@@ -85,11 +106,14 @@ export class Game {
     drawCalls: 0,
     triangles: 0,
     quality: '',
+    worstMs: 0,
   });
   readonly zone = signal<ZoneId>('farm');
   readonly hasMoved = signal(false);
   /** Which feature the action button drives right now. */
   readonly actionFocus = signal<ActionFocus>('gather');
+  /** True while the screen fades out and in for a night's sleep. */
+  readonly sleeping = signal(false);
 
   private renderer!: WebGLRenderer;
   private readonly scene = new Scene();
@@ -119,10 +143,20 @@ export class Game {
   fishing!: FishingFeature;
   /** The building feature (build mode, placed structures, chests) — public for the HUD. */
   building!: BuildingFeature;
+  /** The clock, sky and lantern light — public for the HUD. */
+  dayNight!: DayNightFeature;
+  private sound!: SoundFeature;
+  animals!: AnimalsFeature;
+  progression!: ProgressionFeature;
+  hotbar!: HotbarFeature;
   private model!: PlayerModel;
   private marker!: Mesh;
   private adaptive!: AdaptiveResolution;
   private quality: QualityPreset;
+  private qualitySetting: QualitySetting;
+  private readonly perf = new PerformanceMonitor();
+  private contextLost = false;
+  private contextTimer: ReturnType<typeof setTimeout> | undefined;
   private resizeObserver: ResizeObserver | null = null;
 
   private time = 0;
@@ -142,9 +176,12 @@ export class Game {
   private savedAtPlayTime = 0;
   private savingDisabled = false;
   private actionHeld = false;
+  private builtLightsRevision = -1;
+  private sleepTimers: ReturnType<typeof setTimeout>[] = [];
   private keyWasHeld = false;
 
   private constructor(private readonly opts: GameOptions) {
+    this.qualitySetting = opts.quality;
     this.quality = resolveQuality(opts.quality, opts.device);
   }
 
@@ -170,6 +207,8 @@ export class Game {
           }
           this.audio = new AudioManager();
           this.audio.setEnabled(this.opts.sound);
+          this.audio.setMusic(this.opts.music);
+          this.audio.setVolumes(this.opts.soundVolume, this.opts.musicVolume);
         },
       },
       {
@@ -189,6 +228,7 @@ export class Game {
           r.shadowMap.type = PCFShadowMap;
           r.domElement.className = 'game-canvas';
           r.domElement.addEventListener('webglcontextlost', this.onContextLost);
+          r.domElement.addEventListener('webglcontextrestored', this.onContextRestored);
           container.prepend(r.domElement);
           this.adaptive = new AdaptiveResolution(q.minPixelRatio, q.maxPixelRatio, q.pixelRatio);
           this.applyPixelRatio();
@@ -210,7 +250,6 @@ export class Game {
         label: 'Filling the lake',
         run: () => {
           this.water = createWater(this.heightfield);
-          this.water.setSun(SUN_DIRECTION, PALETTE.sun);
           this.scene.add(this.water.mesh);
         },
       },
@@ -237,6 +276,15 @@ export class Game {
           this.scene.add(this.smoke.mesh);
           this.leaves = new FallingLeaves(q.fallingLeaves);
           this.scene.add(this.leaves.mesh);
+          this.dayNight = new DayNightFeature({
+            scene: this.scene,
+            env: this.env,
+            water: this.water,
+            materials: this.materials,
+            quality: q,
+            save: this.saveData,
+            staticLights: this.props.lights,
+          });
         },
       },
       {
@@ -285,6 +333,7 @@ export class Game {
             audio: this.audio,
             save: this.saveData,
             viewport: () => ({ width: container.clientWidth, height: container.clientHeight }),
+            onEvent: this.onEvent,
           });
           this.farming = new FarmingFeature({
             scene: this.scene,
@@ -301,6 +350,7 @@ export class Game {
               this.gathering.showPickupsAt(new Vector3(x, y, z), items),
             say: (text) => this.gathering.say(text),
             inventoryChanged: () => this.gathering.refreshInventory(),
+            onEvent: this.onEvent,
           });
           this.fishing = new FishingFeature({
             scene: this.scene,
@@ -316,6 +366,7 @@ export class Game {
             terrainHeight: (x, z) => this.heightfield.sample(x, z),
             say: (text) => this.gathering.say(text),
             inventoryChanged: () => this.gathering.refreshInventory(),
+            onEvent: this.onEvent,
           });
           this.building = new BuildingFeature({
             scene: this.scene,
@@ -331,7 +382,67 @@ export class Game {
             terrainHeight: (x, z) => this.heightfield.sample(x, z),
             say: (text) => this.gathering.say(text),
             inventoryChanged: () => this.gathering.refreshInventory(),
+            onEvent: this.onEvent,
           });
+          this.animals = new AnimalsFeature({
+            scene: this.scene,
+            materials: this.materials,
+            player: this.player,
+            model: this.model,
+            rig: this.rig,
+            audio: this.audio,
+            particles: this.gathering.particles,
+            collision: this.collision,
+            inventory: this.gathering.controller.inventory,
+            save: this.saveData,
+            terrainHeight: (x, z) => this.heightfield.sample(x, z),
+            day: () => this.dayNight.clock.day,
+            showPickups: (x, y, z, items) =>
+              this.gathering.showPickupsAt(new Vector3(x, y, z), items),
+            say: (text) => this.gathering.say(text),
+            inventoryChanged: () => this.gathering.refreshInventory(),
+            onEvent: (e) =>
+              this.onEvent(
+                e.type === 'collect'
+                  ? { type: 'collect', item: e.item, qty: e.qty }
+                  : { type: e.type },
+              ),
+          });
+          this.animals.syncCoops(this.building.coops());
+          this.progression = new ProgressionFeature({
+            player: this.player,
+            audio: this.audio,
+            inventory: this.gathering.controller.inventory,
+            save: this.saveData,
+            say: (text) => this.gathering.say(text),
+            inventoryChanged: () => this.gathering.refreshInventory(),
+            animals: {
+              count: (k) => this.animals.count(k),
+              chickenRoom: () => this.animals.chickenRoom,
+              adopt: (k) => this.animals.adopt(k),
+            },
+          });
+          this.progression.startDay(this.dayNight.clock.day, false);
+          this.hotbar = new HotbarFeature({
+            inventory: this.gathering.controller.inventory,
+            model: this.model,
+            audio: this.audio,
+            save: this.saveData,
+            selectSeed: (crop) => this.farming.selectSeed(crop),
+            openBuild: () => {
+              if (!this.building.active) this.toggleBuild();
+            },
+            inventoryChanged: () => this.gathering.refreshInventory(),
+          });
+          this.sound = new SoundFeature({
+            audio: this.audio,
+            collision: this.collision,
+            heightfield: this.heightfield,
+            player: this.player,
+            model: this.model,
+          });
+          this.dayNight.setBuiltLights(this.building.lightSources());
+          this.builtLightsRevision = this.building.revision;
           this.input.dragHandler = {
             begin: (x, y) => this.building.placing && this.building.beginDrag(this.groundAt(x, y)),
             move: (x, y) => this.building.moveDrag(this.groundAt(x, y)),
@@ -391,6 +502,10 @@ export class Game {
 
   private step(dt: number): void {
     this.playTime += dt;
+    if (!this.sleeping.value) {
+      const days = this.dayNight.step(dt);
+      if (days > 0) this.onNewDay();
+    }
     const stick = this.input.readMove();
     const steering = stick.magnitude > 0.25;
     const { fx, fz, rx, rz } = this.rig.groundAxes();
@@ -427,9 +542,18 @@ export class Game {
     if (key && !this.keyWasHeld && !building) {
       if (focus === 'fish') this.fishing.press();
       else if (focus === 'chest') this.building.pressChest();
+      else if (focus === 'animal') this.animals.press();
+      else if (focus === 'shop') this.progression.press();
+      else if (focus === 'sleep') this.sleep();
     }
     this.keyWasHeld = key;
-    const held = (this.actionHeld || key) && !building && focus !== 'chest';
+    const held =
+      (this.actionHeld || key) &&
+      !building &&
+      focus !== 'chest' &&
+      focus !== 'animal' &&
+      focus !== 'shop' &&
+      focus !== 'sleep';
     const fishing = this.fishing.active;
     this.gathering.step(
       dt,
@@ -439,6 +563,9 @@ export class Game {
     );
     this.farming.step(dt, this.playTime, held && focus === 'farm' && !gather.busy && !fishing);
     this.fishing.step(dt, steering && !fishLocked);
+    this.animals.setNight(this.dayNight.isNight);
+    this.animals.step(dt);
+    this.progression.step();
     this.autosave(dt);
   }
 
@@ -453,7 +580,16 @@ export class Game {
     if (f.autoTile !== null) return 'farm';
     if (g.autoNode) return 'gather';
     if (fish.autoCast) return 'fish';
+    // A tool in hand: its job comes first.
+    const pref = this.hotbar.preference();
+    if (pref === 'fish' && fish.ready) return 'fish';
+    if (pref === 'gather' && g.target) return 'gather';
+    if (pref === 'farm' && (f.target || f.canRefill)) return 'farm';
+    if (pref === 'animal' && this.animals.ready) return 'animal';
     if (this.building.chestAhead.value !== null) return 'chest';
+    if (this.animals.ready) return 'animal';
+    if (this.progression.atMarket.value) return 'shop';
+    if (this.nearBed && this.dayNight.view.value.canSleep) return 'sleep';
     if (f.target) return 'farm';
     if (g.target) return 'gather';
     // By the water: cast (the farm toolbar's water button still refills the can).
@@ -461,13 +597,58 @@ export class Game {
     return f.canRefill ? 'farm' : 'gather';
   }
 
+  /** Something the player did (from any feature): quests and daily objectives count it. */
+  private readonly onEvent = (e: GameEvent): void => {
+    this.progression?.record(e);
+  };
+
   /** All features' change counters (for autosave). */
   private get revision(): number {
     return (
       this.gathering.revision +
       this.farming.revision +
       this.fishing.revision +
-      this.building.revision
+      this.building.revision +
+      this.animals.revision +
+      this.progression.revision +
+      this.hotbar.revision +
+      this.dayNight.changeCount
+    );
+  }
+
+  /** Standing by the cottage door. */
+  private get nearBed(): boolean {
+    return Math.hypot(this.player.x - BED_SPOT.x, this.player.z - BED_SPOT.z) < 3.2;
+  }
+
+  /** A new day began (at dawn, or after a night's sleep). */
+  private onNewDay(): void {
+    this.gathering.say(`Day ${this.dayNight.clock.day} begins`);
+    this.progression.startDay(this.dayNight.clock.day, true);
+  }
+
+  /** Goes to bed: the screen fades out, the night passes (crops grow), and morning comes. */
+  sleep(): void {
+    if (this.sleeping.value || this.disposed) return;
+    if (!this.dayNight.view.value.canSleep) {
+      this.gathering.say('It’s too early for bed — come back in the evening');
+      return;
+    }
+    this.sleeping.value = true;
+    this.player.cancelMoveTo();
+    this.audio.play('close', 0.6);
+    this.sleepTimers.push(
+      setTimeout(() => {
+        const skipped = this.dayNight.sleep();
+        if (skipped !== null) this.playTime += skipped;
+        this.onNewDay();
+        void this.save();
+        this.sleepTimers.push(
+          setTimeout(() => {
+            this.sleeping.value = false;
+          }, 900),
+        );
+      }, 1400),
     );
   }
 
@@ -493,12 +674,25 @@ export class Game {
       ...this.farming.serialize(),
       ...this.fishing.serialize(),
       ...this.building.serialize(),
+      ...this.dayNight.serialize(),
+      ...this.animals.serialize(),
+      ...this.progression.serialize(),
+      ...this.hotbar.serialize(),
     };
   }
 
   /** Writes the game to storage now. */
   save(): Promise<void> {
-    if (this.savingDisabled || !this.gathering || !this.farming || !this.fishing || !this.building)
+    if (
+      this.savingDisabled ||
+      !this.gathering ||
+      !this.farming ||
+      !this.fishing ||
+      !this.building ||
+      !this.animals ||
+      !this.progression ||
+      !this.hotbar
+    )
       return Promise.resolve();
     this.savedRevision = this.revision;
     this.savedAtPlayTime = this.playTime;
@@ -516,13 +710,24 @@ export class Game {
     this.audio?.setEnabled(on);
   }
 
+  setMusic(on: boolean): void {
+    this.audio?.setMusic(on);
+  }
+
+  setVolumes(sound: number, music: number): void {
+    this.audio?.setVolumes(sound, music);
+  }
+
   /** The HUD's action button (true while pressed). A press acts once; holding repeats. */
   setActionHeld(held: boolean): void {
     if (!this.gathering || !this.farming || !this.fishing || !this.building) return;
     if (this.building.active) held = false;
     if (held && !this.actionHeld) {
       const focus = this.pickFocus();
-      if (focus === 'chest') this.building.pressChest();
+      if (focus === 'sleep') this.sleep();
+      else if (focus === 'chest') this.building.pressChest();
+      else if (focus === 'animal') this.animals.press();
+      else if (focus === 'shop') this.progression.press();
       else if (focus === 'fish') this.fishing.press();
       else if (focus === 'farm') this.farming.press();
       else this.gathering.controller.press();
@@ -536,6 +741,9 @@ export class Game {
     this.gathering.controller.setAutoNode(null);
     this.farming.controller.setAutoTile(null);
     this.fishing.controller.setAutoCast(null);
+    this.animals?.clearAuto();
+    this.progression?.clearAuto();
+    this.progression?.closeShop();
     this.building.toggle();
   }
 
@@ -578,6 +786,7 @@ export class Game {
     if (slots !== this.lastSlots) {
       this.lastSlots = slots;
       this.building.inventoryUpdated();
+      this.hotbar.inventoryUpdated();
     }
 
     this.syncPlayerView(alpha, dt);
@@ -595,6 +804,17 @@ export class Game {
     this.farming.update(dt, this.playTime);
     this.fishing.update(dt);
     this.building.update(dt);
+    if (this.building.revision !== this.builtLightsRevision) {
+      this.builtLightsRevision = this.building.revision;
+      this.dayNight.setBuiltLights(this.building.lightSources());
+      this.animals.syncCoops(this.building.coops());
+    }
+    this.animals.update(this.time);
+    this.props.merchant.rotation.z = Math.sin(this.time * 0.9) * 0.025;
+    this.props.merchant.scale.y = 1 + Math.sin(this.time * 1.8) * 0.008;
+    this.dayNight.update(dt, this.focus, this.time, this.renderer.getPixelRatio());
+    const clock = this.dayNight.view.value;
+    this.sound.update(dt, 1 - this.dayNight.sky.stars, clock.part === 'evening' || clock.night);
     this.leaves.update(this.focus);
     this.smoke.update(this.time);
     this.props.rowboat.position.y = -0.12 + Math.sin(this.time * 1.3) * 0.04;
@@ -614,6 +834,12 @@ export class Game {
     this.renderer.render(this.scene, this.camera);
 
     if (this.adaptive.update(dt * 1000)) this.applyPixelRatio();
+    // On Auto, a device that can't hold 30 FPS even at the lowest resolution gets a lighter preset.
+    const lower = this.lighterLevel();
+    if (this.perf.update(dt * 1000, this.adaptive.atMin, lower !== null) && lower) {
+      this.applyPreset(QUALITY_PRESETS[lower]);
+      this.gathering.say(`Graphics set to ${QUALITY_PRESETS[lower].label} to keep things smooth`);
+    }
     this.trackStats(dt);
   }
 
@@ -635,7 +861,9 @@ export class Game {
         pixelRatio: this.renderer.getPixelRatio(),
         drawCalls: info.calls,
         triangles: info.triangles,
-        quality: this.quality.label,
+        quality:
+          this.qualitySetting === 'auto' ? `Auto · ${this.quality.label}` : this.quality.label,
+        worstMs: this.perf.worstFrameMs,
       };
       this.frames = 0;
       this.statsTimer = 0;
@@ -646,6 +874,8 @@ export class Game {
   private handleKey(code: string): void {
     const b = this.building;
     if (code === 'KeyB') return this.toggleBuild();
+    const digit = /^Digit([1-8])$/.exec(code);
+    if (digit && !b.active) return this.hotbar.select(Number(digit[1]) - 1);
     if (!b.active) return;
     if (code === 'Escape') b.cancel();
     else if (code === 'KeyR') b.rotate(1);
@@ -687,8 +917,26 @@ export class Game {
       this.gathering.controller.setAutoNode(null);
       this.farming.controller.setAutoTile(null);
       this.fishing.controller.setAutoCast(null);
+      this.animals.clearAuto();
       return;
     }
+    // Tapping the market stall walks to the counter and opens the shop.
+    if (hit && this.progression.handleTap(hit.x, hit.z)) {
+      this.gathering.controller.setAutoNode(null);
+      this.farming.controller.setAutoTile(null);
+      this.fishing.controller.setAutoCast(null);
+      this.animals.clearAuto();
+      return;
+    }
+    this.progression.clearAuto();
+    // Tapping an animal (or a laid egg) walks there and pets, feeds or collects.
+    if (this.animals.handleTap(this.raycaster, hit)) {
+      this.gathering.controller.setAutoNode(null);
+      this.farming.controller.setAutoTile(null);
+      this.fishing.controller.setAutoCast(null);
+      return;
+    }
+    this.animals.clearAuto();
     // Tapping a tree, rock, branch or berry bush walks there and works it.
     const groundT = hit ? hit.distanceTo(origin) : null;
     // Tapping the water (the ray meets the surface before the lake or river bed): cast there.
@@ -756,12 +1004,25 @@ export class Game {
   // ---------------------------------------------------------------- settings & lifecycle
 
   setQuality(setting: QualitySetting): void {
-    const q = resolveQuality(setting, this.opts.device);
+    this.qualitySetting = setting;
+    this.applyPreset(resolveQuality(setting, this.opts.device));
+  }
+
+  /** A lighter preset Auto may step down to, or null. */
+  private lighterLevel(): QualityLevel | null {
+    if (this.qualitySetting !== 'auto') return null;
+    const i = QUALITY_LEVELS.indexOf(this.quality.level);
+    return i > 0 ? QUALITY_LEVELS[i - 1]! : null;
+  }
+
+  private applyPreset(q: QualityPreset): void {
+    this.perf.reset();
     const shadowsChanged = q.shadows !== this.quality.shadows;
     this.quality = q;
     this.env.applyQuality(q);
     this.vegetation.applyQuality(q);
     this.leaves.setCount(q.fallingLeaves);
+    this.dayNight.setQuality(q);
     this.adaptive.configure(q.minPixelRatio, q.maxPixelRatio, q.pixelRatio);
     this.applyPixelRatio();
     if (shadowsChanged) {
@@ -792,17 +1053,41 @@ export class Game {
     if (document.hidden) {
       this.loop.stop();
       void this.save();
-    } else this.loop.start();
+    } else if (!this.contextLost) {
+      this.perf.reset();
+      this.loop.start();
+    }
   };
 
   private readonly onPageHide = (): void => {
     void this.save();
   };
 
+  /**
+   * The system took the GPU away (memory pressure, a long time in the background). Mobile Safari
+   * usually gives it back: pausing and calling preventDefault lets Three.js rebuild everything
+   * on restore. If it hasn't come back after a few seconds, the UI offers a reload.
+   */
   private readonly onContextLost = (e: Event): void => {
     e.preventDefault();
+    this.contextLost = true;
     this.loop?.stop();
-    this.opts.onContextLost?.();
+    void this.save();
+    clearTimeout(this.contextTimer);
+    this.contextTimer = setTimeout(() => {
+      if (this.contextLost) this.opts.onContextLost?.();
+    }, 4000);
+  };
+
+  private readonly onContextRestored = (): void => {
+    this.contextLost = false;
+    clearTimeout(this.contextTimer);
+    // Three.js re-creates its GL state itself; resources upload again on the next frame.
+    this.renderer.shadowMap.needsUpdate = true;
+    this.applyPixelRatio();
+    this.perf.reset();
+    if (!document.hidden && !this.disposed) this.loop?.start();
+    this.opts.onContextRestored?.();
   };
 
   /** For automated tests and the debug overlay. */
@@ -818,6 +1103,10 @@ export class Game {
       farming: this.farming,
       fishing: this.fishing,
       building: this.building,
+      animals: this.animals,
+      progression: this.progression,
+      hotbar: this.hotbar,
+      dayNight: this.dayNight,
       scene: this.scene,
       camera: this.camera,
       model: this.model,
@@ -840,12 +1129,26 @@ export class Game {
   dispose(): void {
     if (this.disposed) return;
     this.disposed = true;
-    if (this.gathering && this.farming && this.fishing && this.building && this.saves)
+    if (
+      this.gathering &&
+      this.farming &&
+      this.fishing &&
+      this.building &&
+      this.animals &&
+      this.progression &&
+      this.hotbar &&
+      this.saves
+    )
       void this.save();
     this.loop?.stop();
+    for (const t of this.sleepTimers) clearTimeout(t);
+    clearTimeout(this.contextTimer);
     document.removeEventListener('visibilitychange', this.onVisibility);
     window.removeEventListener('pagehide', this.onPageHide);
     this.building?.dispose();
+    this.animals?.dispose();
+    this.progression?.dispose();
+    this.dayNight?.dispose();
     this.fishing?.dispose();
     this.farming?.dispose();
     this.gathering?.dispose();
@@ -868,6 +1171,7 @@ export class Game {
     });
     if (this.renderer) {
       this.renderer.domElement.removeEventListener('webglcontextlost', this.onContextLost);
+      this.renderer.domElement.removeEventListener('webglcontextrestored', this.onContextRestored);
       this.renderer.dispose();
       this.renderer.domElement.remove();
     }

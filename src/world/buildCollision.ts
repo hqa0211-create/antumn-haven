@@ -9,7 +9,9 @@ import {
   FARM_GATE,
   HAY_BALES,
   LANTERNS,
+  MARKET,
   MAX_WALK_HEIGHT,
+  PASTURE,
   RAIN_BARREL,
   RIVER_FISHING_SPOTS,
   SCARECROW,
@@ -60,6 +62,23 @@ export function buildCollision(hf: Heightfield, scatter: ValleyScatter): Collisi
   const bottomLen = FARM.z + hd - gateBottom;
   world.addBox(westX, FARM.z - hd + topLen / 2, t, topLen / 2, 0);
   world.addBox(westX, gateBottom + bottomLen / 2, t, bottomLen / 2, 0);
+
+  // Pasture fence (gap on the west side, facing the farm).
+  {
+    const p = PASTURE;
+    const cx = (p.x0 + p.x1) / 2;
+    const hx = (p.x1 - p.x0) / 2;
+    world.addBox(cx, p.z0, hx, t, 0);
+    world.addBox(cx, p.z1, hx, t, 0);
+    world.addBox(p.x1, (p.z0 + p.z1) / 2, t, (p.z1 - p.z0) / 2, 0);
+    const g0 = p.gateZ - p.gateWidth / 2;
+    const g1 = p.gateZ + p.gateWidth / 2;
+    world.addBox(p.x0, (p.z0 + g0) / 2, t, (g0 - p.z0) / 2, 0);
+    world.addBox(p.x0, (g1 + p.z1) / 2, t, (p.z1 - g1) / 2, 0);
+  }
+
+  // The market stall (counter, posts and back shelf).
+  world.addBox(MARKET.x, MARKET.z, 1.75, 1.35, MARKET.rotY);
 
   // Small props.
   for (const l of LANTERNS) world.addCircle(l.x, l.z, 0.22);

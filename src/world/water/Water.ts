@@ -52,6 +52,7 @@ const fragmentShader = /* glsl */ `
   uniform vec3 uSky;
   uniform vec3 uSunDir;
   uniform vec3 uSunColor;
+  uniform float uLight;
   varying float vDepth;
   varying vec2 vFlow;
   varying vec3 vWorld;
@@ -72,17 +73,21 @@ const fragmentShader = /* glsl */ `
     vec3 v = normalize(cameraPosition - vWorld);
 
     vec3 col = mix(uShallow, uDeep, smoothstep(0.1, 1.8, depth));
+    // Dims faster than the land as night falls, taking on the colour of the night sky.
+    col = mix(col * uLight * uLight, uSky * 0.7, (1.0 - uLight) * 0.5);
     float fresnel = pow(1.0 - max(dot(n, v), 0.0), 3.0);
     col = mix(col, uSky, fresnel * 0.55 + 0.08);
     vec3 h = normalize(uSunDir + v);
-    col += uSunColor * pow(max(dot(n, h), 0.0), 140.0) * 1.6;
+    col += uSunColor * pow(max(dot(n, h), 0.0), 140.0) * 1.6 * uLight;
 
     // Soft foam where the water meets the shore, gently pulsing.
     float foamBand = 1.0 - smoothstep(0.0, 0.22, depth);
     float foam = foamBand * (0.55 + 0.45 * sin(uTime * 2.0 + vWorld.x * 2.3 + vWorld.z * 1.7));
-    col = mix(col, vec3(1.0, 0.97, 0.9), foam * 0.6);
+    col = mix(col, vec3(1.0, 0.97, 0.9) * uLight, foam * 0.6);
 
     float alpha = mix(0.35, 0.9, smoothstep(0.0, 0.6, depth));
+    // At night the water reads as dark and glassy rather than showing the riverbed.
+    alpha = mix(alpha, 0.94, (1.0 - uLight) * 0.85);
     gl_FragColor = vec4(col, alpha);
     #include <tonemapping_fragment>
     #include <colorspace_fragment>
@@ -94,6 +99,8 @@ export interface WaterHandle {
   readonly mesh: Mesh;
   readonly material: ShaderMaterial;
   setSun(dir: Vector3, color: Color): void;
+  /** The sky colour the water mirrors, and how bright the scene is (1 = full day). */
+  setSky(color: Color, light: number): void;
 }
 
 export function createWater(hf: Heightfield, cellSize = 1): WaterHandle {
@@ -169,6 +176,7 @@ export function createWater(hf: Heightfield, cellSize = 1): WaterHandle {
         uSky: { value: new Color(0xf2c48a) },
         uSunDir: { value: new Vector3(0, 1, 0) },
         uSunColor: { value: new Color(0xffd9a0) },
+        uLight: { value: 1 },
       },
     ]),
   });
@@ -185,6 +193,10 @@ export function createWater(hf: Heightfield, cellSize = 1): WaterHandle {
     setSun(dir, color) {
       (material.uniforms.uSunDir!.value as Vector3).copy(dir).normalize();
       (material.uniforms.uSunColor!.value as Color).copy(color);
+    },
+    setSky(color, light) {
+      (material.uniforms.uSky!.value as Color).copy(color);
+      material.uniforms.uLight!.value = light;
     },
   };
 }

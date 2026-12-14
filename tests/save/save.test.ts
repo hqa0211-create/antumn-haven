@@ -16,6 +16,10 @@ const sample = (wood: number): SaveData => ({
   selectedSeed: null,
   fishing: null,
   buildings: null,
+  clock: null,
+  animals: null,
+  progression: null,
+  selectedSlot: null,
 });
 
 describe('save schema', () => {

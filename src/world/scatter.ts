@@ -2,7 +2,7 @@ import { createRng, type Rng } from '../core/rng';
 import { samplePolyline, polylineLength } from '../core/math';
 import { fbm } from '../core/noise';
 import {
-  buildZoneAt,
+  isReserved,
   COTTAGE,
   GLADE_GATE_ROCKS,
   GLADE_POND,
@@ -146,7 +146,7 @@ export function scatterValley(hf: Heightfield): ValleyScatter {
     const species = pickSpecies(rng, x, z, density);
     const scale = 0.85 + rng() * 0.5;
     const tree = { ...base(x, z, rng, scale, Math.floor(rng() * 3)), species };
-    if (!buildZoneAt(x, z, 1.5)) trees.push(tree);
+    if (!isReserved(x, z, 1.5)) trees.push(tree);
   });
   // The glade's golden heart tree.
   trees.push({
@@ -168,7 +168,7 @@ export function scatterValley(hf: Heightfield): ValleyScatter {
     const h = hf.sample(x, z);
     if (h < 0.35 || lakeEllipse(x, z) < 1.02) return;
     const rock = base(x, z, rng, 0.45 + rng() * 0.75, Math.floor(rng() * 3));
-    if (!buildZoneAt(x, z, 1)) rocks.push(rock);
+    if (!isReserved(x, z, 1)) rocks.push(rock);
   });
   {
     // Boulders along the river banks.
@@ -207,7 +207,7 @@ export function scatterValley(hf: Heightfield): ValleyScatter {
     const h = hf.sample(x, z);
     if (h < 0.4 || h > MAX_WALK_HEIGHT + 3) return;
     const bush = base(x, z, rng, 0.7 + rng() * 0.6, Math.floor(rng() * 3));
-    if (!buildZoneAt(x, z, 0.8)) bushes.push(bush);
+    if (!isReserved(x, z, 0.8)) bushes.push(bush);
   });
   {
     const rng = createRng(WORLD_SEED + 91);
@@ -296,7 +296,7 @@ export function scatterValley(hf: Heightfield): ValleyScatter {
     if (trees.some((t) => Math.hypot(t.x - x, t.z - z) < treeRadius(t) + 0.6)) return;
     if (rocks.some((r) => Math.hypot(r.x - x, r.z - z) < 1.2 * r.scale + 0.4)) return;
     const branch = base(x, z, rng, 0.85 + rng() * 0.35, Math.floor(rng() * 2));
-    if (!buildZoneAt(x, z, 0.5)) branches.push(branch);
+    if (!isReserved(x, z, 0.5)) branches.push(branch);
   });
 
   return {

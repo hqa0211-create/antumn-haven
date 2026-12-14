@@ -9,10 +9,14 @@ import { countItem } from '../../gameplay/inventory/inventory.system';
 import { BuildIcon } from '../components/BuildIcon';
 import { ItemIcon } from '../components/ItemIcon';
 import { ActionButton, type ActionView } from './ActionButton';
+import { AnimalChip, HeartIcon } from './AnimalChip';
+import { ClockChip, MoonIcon } from './ClockChip';
 import { BuildBanner, BuildMenu, ChestPanel, PlacementBar, SelectionBar } from './BuildHud';
 import { FarmToolbar, PlotChip } from './FarmToolbar';
 import { CatchCardView, FishingCues, FishTapArea, JournalPanel } from './FishingHud';
+import { Hotbar } from './Hotbar';
 import { InventoryPanel } from './InventoryPanel';
+import { CoinChip, CoinIcon, CompletionCardView, QuestTracker, ShopPanel } from './ProgressHud';
 import { Pickups } from './Pickups';
 import { ResourceStrip } from './ResourceStrip';
 
@@ -57,30 +61,60 @@ export function Hud({ game, settings, onSettingsChange, onExit, onNewGame }: Hud
   const chest = b.chest.value;
   const snap = b.snap.value;
   const hasHammer = slots.some((s) => s?.item === 'hammer');
+  const clock = game.dayNight.view.value;
+  const sleeping = game.sleeping.value;
+  const animal = game.animals.target.value;
+  const pr = game.progression;
+  const coins = pr.coins.value;
+  const quest = pr.quest.value;
+  const dailies = pr.dailies.value;
+  const doneCard = pr.card.value;
+  const shopOpen = pr.shopOpen.value;
+  const selectedSlot = game.hotbar.selected.value;
   const action: ActionView | null = building
     ? null
-    : focus === 'chest'
-      ? {
-          icon: 'hammer',
-          node: <BuildIcon type="storageChest" size={50} />,
-          verb: chest ? 'Close' : 'Open',
-          ready: true,
-        }
-      : focus === 'fish'
-        ? fishAction && {
-            icon: 'fishingRod',
-            verb: fishAction.verb,
+    : focus === 'sleep'
+      ? { icon: 'hammer', node: <MoonIcon />, verb: 'Sleep', ready: true }
+      : focus === 'chest'
+        ? {
+            icon: 'hammer',
+            node: <BuildIcon type="storageChest" size={50} />,
+            verb: chest ? 'Close' : 'Open',
             ready: true,
-            urgent: fishAction.urgent,
           }
-        : focus === 'farm'
-          ? farmAction && { icon: farmAction.icon, verb: farmAction.verb, ready: farmAction.ready }
-          : gatherTarget && {
-              icon: GATHER_ICON[gatherTarget.kind],
-              verb: gatherTarget.verb,
-              ready: gatherTarget.ready,
-              pips: { value: gatherTarget.hp, max: gatherTarget.maxHp },
-            };
+        : focus === 'shop'
+          ? {
+              icon: 'pumpkin',
+              node: <CoinIcon size={44} />,
+              verb: shopOpen ? 'Close shop' : 'Trade',
+              ready: true,
+            }
+          : focus === 'animal' && animal?.action
+            ? {
+                icon: animal.icon ?? 'wheat',
+                node: animal.action === 'pet' ? <HeartIcon size={46} /> : undefined,
+                verb: animal.verb,
+                ready: true,
+              }
+            : focus === 'fish'
+              ? fishAction && {
+                  icon: 'fishingRod',
+                  verb: fishAction.verb,
+                  ready: true,
+                  urgent: fishAction.urgent,
+                }
+              : focus === 'farm'
+                ? farmAction && {
+                    icon: farmAction.icon,
+                    verb: farmAction.verb,
+                    ready: farmAction.ready,
+                  }
+                : gatherTarget && {
+                    icon: GATHER_ICON[gatherTarget.kind],
+                    verb: gatherTarget.verb,
+                    ready: gatherTarget.ready,
+                    pips: { value: gatherTarget.hp, max: gatherTarget.maxHp },
+                  };
   const nearFarm = f.nearFarm.value;
   const plot = f.plot.value;
   const water = f.water.value;
@@ -116,7 +150,14 @@ export function Hud({ game, settings, onSettingsChange, onExit, onNewGame }: Hud
         <FishTapArea onTap={() => game.fishTap()} />
       )}
 
-      <ResourceStrip slots={slots} onOpen={toggleInventory} />
+      <div class="hud__top-left">
+        <ResourceStrip slots={slots} onOpen={toggleInventory} />
+        <div class="hud__status">
+          <ClockChip clock={clock} />
+          <CoinChip coins={coins} />
+        </div>
+        {!building && !fish.active && <QuestTracker quest={quest} dailies={dailies} />}
+      </div>
 
       <div class="hud__top-right">
         {hasHammer && !fish.active && (
@@ -153,6 +194,7 @@ export function Hud({ game, settings, onSettingsChange, onExit, onNewGame }: Hud
         <div class="perf" aria-label="Performance">
           <span>{stats.fps} FPS</span>
           <span>{stats.frameMs} ms</span>
+          <span>max {stats.worstMs} ms</span>
           <span>{stats.pixelRatio.toFixed(2)}x</span>
           <span>{stats.drawCalls} calls</span>
           <span>{Math.round(stats.triangles / 1000)}k tris</span>
@@ -160,7 +202,7 @@ export function Hud({ game, settings, onSettingsChange, onExit, onNewGame }: Hud
         </div>
       )}
 
-      {!hasMoved && fishStage === 'idle' && !building && (
+      {!hasMoved && fishStage === 'idle' && !building && !shopOpen && panel === 'none' && (
         <div class="controls-hint">
           <span>
             <b>Left thumb</b> drag to walk
@@ -182,12 +224,19 @@ export function Hud({ game, settings, onSettingsChange, onExit, onNewGame }: Hud
             reel in
           </span>
           <span>
+            <b>Animals</b> tap a hen, cow or sheep to pet, feed, milk or shear · pick up eggs
+          </span>
+          <span>
+            <b>Market stall</b> in the village: sell your goods, buy seeds and animals
+          </span>
+          <span>
             <b>Hammer button</b> build houses, coops, chests, fences, lamps and furniture
           </span>
         </div>
       )}
 
       {nearFarm && plot && focus === 'farm' && !building && <PlotChip plot={plot} />}
+      {animal && focus !== 'farm' && !building && !fish.active && <AnimalChip target={animal} />}
       {seeds && !fish.active && !building && (
         <FarmToolbar
           showSeeds={onFarm}
@@ -198,6 +247,9 @@ export function Hud({ game, settings, onSettingsChange, onExit, onNewGame }: Hud
           onSelect={(c) => f.selectSeed(c)}
           onWater={() => game.pressWater()}
         />
+      )}
+      {!building && !fish.active && (
+        <Hotbar slots={slots} selected={selectedSlot} onSelect={(i) => game.hotbar.select(i)} />
       )}
       {!building && <ActionButton action={action} onHold={(h) => game.setActionHeld(h)} />}
       {building && <BuildBanner hud={build} />}
@@ -215,7 +267,19 @@ export function Hud({ game, settings, onSettingsChange, onExit, onNewGame }: Hud
         <JournalPanel journal={fish.journal.value} onClose={() => setPanel('none')} />
       )}
 
-      {panel === 'inventory' && <InventoryPanel slots={slots} onClose={() => setPanel('none')} />}
+      {panel === 'inventory' && (
+        <InventoryPanel
+          slots={slots}
+          onMove={(a, b) => game.hotbar.move(a, b)}
+          onClose={() => setPanel('none')}
+        />
+      )}
+      {shopOpen && panel === 'none' && <ShopPanel shop={pr} coins={coins} />}
+      {doneCard && <CompletionCardView card={doneCard} onClose={() => pr.dismissCard()} />}
+
+      <div class={`sleep-fade ${sleeping ? 'sleep-fade--on' : ''}`} aria-hidden={!sleeping}>
+        {sleeping && <span class="sleep-fade__text">Sleeping… zzz</span>}
+      </div>
 
       {open && (
         <div class="settings-panel" role="dialog" aria-label="Settings" data-allow-scroll>
@@ -254,7 +318,41 @@ export function Hud({ game, settings, onSettingsChange, onExit, onNewGame }: Hud
               checked={settings.sound}
               onChange={(e) => update({ sound: e.currentTarget.checked })}
             />
-            Sound effects
+            Sound effects and nature sounds
+          </label>
+          <label class="slider">
+            <span>Sound volume</span>
+            <input
+              type="range"
+              min="0"
+              max="1"
+              step="0.05"
+              value={settings.soundVolume}
+              disabled={!settings.sound}
+              aria-label="Sound volume"
+              onInput={(e) => update({ soundVolume: Number(e.currentTarget.value) })}
+            />
+          </label>
+          <label class="toggle">
+            <input
+              type="checkbox"
+              checked={settings.music}
+              onChange={(e) => update({ music: e.currentTarget.checked })}
+            />
+            Music
+          </label>
+          <label class="slider">
+            <span>Music volume</span>
+            <input
+              type="range"
+              min="0"
+              max="1"
+              step="0.05"
+              value={settings.musicVolume}
+              disabled={!settings.music}
+              aria-label="Music volume"
+              onInput={(e) => update({ musicVolume: Number(e.currentTarget.value) })}
+            />
           </label>
           {confirmReset ? (
             <div class="confirm">

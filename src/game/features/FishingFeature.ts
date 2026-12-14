@@ -1,3 +1,4 @@
+import type { GameEvent } from '../../data/quests';
 import { signal } from '@preact/signals';
 import { type Scene, Vector3 } from 'three';
 import type { PlayerController } from '../../actors/player/PlayerController';
@@ -50,6 +51,8 @@ export interface FishingDeps {
   readonly terrainHeight: (x: number, z: number) => number;
   readonly say: (text: string) => void;
   readonly inventoryChanged: () => void;
+  /** Reports what the player did (for quests and daily objectives). */
+  readonly onEvent?: (e: GameEvent) => void;
 }
 
 const CATCH_SOUND: Record<Rarity, 'catch' | 'catchRare'> = {
@@ -144,6 +147,7 @@ export class FishingFeature {
         this.hooked.value = null;
         this.showCard(result);
         if (!result.kept) d.say('Your bag is full: you let it go');
+        d.onEvent?.({ type: 'catch', item: result.fish });
         this.journal.value = new Map(this.controller.state.journal);
         d.inventoryChanged();
       },

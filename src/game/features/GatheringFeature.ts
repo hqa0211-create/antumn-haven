@@ -1,3 +1,4 @@
+import type { GameEvent } from '../../data/quests';
 import { signal } from '@preact/signals';
 import { type PerspectiveCamera, type Scene, Vector3 } from 'three';
 import type { PlayerController } from '../../actors/player/PlayerController';
@@ -68,6 +69,8 @@ export interface GatheringDeps {
   readonly save: SaveData | null;
   /** Viewport size in CSS px (for pickup labels). */
   readonly viewport: () => { width: number; height: number };
+  /** Reports what the player did (for quests and daily objectives). */
+  readonly onEvent?: (e: GameEvent) => void;
 }
 
 const DENY_TEXT: Record<DenyReason, (node: GatherNode) => string> = {
@@ -232,6 +235,7 @@ export class GatheringFeature {
       d.rig.shake(depleted ? 0.2 : 0.07);
       if (depleted) d.audio.play('stoneBreak');
     }
+    for (const a of added) d.onEvent?.({ type: 'gather', item: a.item, qty: a.qty });
     if (added.length) {
       // Collection chime: right away for pickups, once the tree has come down for wood.
       setTimeout(() => d.audio.play('pickup'), node.kind === 'tree' ? 900 : 120);

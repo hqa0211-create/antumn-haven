@@ -1,3 +1,4 @@
+import type { GameEvent } from '../../data/quests';
 import { signal } from '@preact/signals';
 import { type Raycaster, type Scene, Vector3 } from 'three';
 import type { PlayerController } from '../../actors/player/PlayerController';
@@ -22,6 +23,7 @@ import type { InventoryState, ItemStack } from '../../gameplay/inventory/invento
 import type { WorldMaterials } from '../../render/materials';
 import type { SaveData } from '../../save/schema';
 import type { Collider, CollisionWorld } from '../../world/collision';
+import type { LightSource } from '../../world/effects/LanternLights';
 import type { Particles } from '../../world/effects/Particles';
 import { BUILD_ZONES, type BuildZone } from '../../world/layout/valley';
 
@@ -68,6 +70,8 @@ export interface BuildingDeps {
   readonly terrainHeight: (x: number, z: number) => number;
   readonly say: (text: string) => void;
   readonly inventoryChanged: () => void;
+  /** Reports what the player did (for quests and daily objectives). */
+  readonly onEvent?: (e: GameEvent) => void;
 }
 
 /** Metres per second the placement cursor moves at full stick. */
@@ -165,6 +169,40 @@ export class BuildingFeature {
 
   get revision(): number {
     return this.controller.revision + this.chestRevision;
+  }
+
+  /** Built lamps, lanterns and lit windows: where they cast light at night. */
+  lightSources(): LightSource[] {
+    const out: LightSource[] = [];
+    const at = (
+      s: PlacedStructure,
+      lx: number,
+      ly: number,
+      lz: number,
+      strength: number,
+      range: number,
+    ) => {
+      const c = Math.cos(s.rot);
+      const sn = Math.sin(s.rot);
+      const x = s.x + c * lx + sn * lz;
+      const z = s.z - sn * lx + c * lz;
+      out.push({ x, y: this.d.terrainHeight(s.x, s.z) + ly, z, strength, range });
+    };
+    for (const s of this.controller.state.structures.values()) {
+      if (s.type === 'lampPost') at(s, 0.44, 1.68, 0, 1.1, 10);
+      else if (s.type === 'pumpkinLantern') at(s, 0, 0.4, 0.2, 0.55, 6);
+      else if (s.type === 'woodenHouse') at(s, 0, 2.2, BUILDABLES.woodenHouse.d / 2 + 0.7, 0.9, 9);
+      else if (s.type === 'chickenCoop') at(s, 0, 1.5, BUILDABLES.chickenCoop.d / 2 + 0.4, 0.45, 6);
+    }
+    return out;
+  }
+
+  /** The chicken coops the player has built (the animals feature houses hens in them). */
+  coops(): { id: number; x: number; z: number; rot: number }[] {
+    const out = [];
+    for (const s of this.controller.state.structures.values())
+      if (s.type === 'chickenCoop') out.push({ id: s.id, x: s.x, z: s.z, rot: s.rot });
+    return out;
   }
 
   get active(): boolean {
@@ -377,6 +415,7 @@ export class BuildingFeature {
     if (moved) this.view.refresh(s, true);
     else this.view.add(s, true);
     d.inventoryChanged();
+    if (!moved) d.onEvent?.({ type: 'build', structure: s.type });
     const def = BUILDABLES[s.type];
     this.dust(s, def.category === 'buildings' ? 14 : 6);
     d.particles.emit(

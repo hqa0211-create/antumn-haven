@@ -1,3 +1,4 @@
+import type { GameEvent } from '../../data/quests';
 import { signal } from '@preact/signals';
 import type { Scene } from 'three';
 import type { PlayerController } from '../../actors/player/PlayerController';
@@ -81,6 +82,8 @@ export interface FarmingDeps {
   ) => void;
   readonly say: (text: string) => void;
   readonly inventoryChanged: () => void;
+  /** Reports what the player did (for quests and daily objectives). */
+  readonly onEvent?: (e: GameEvent) => void;
 }
 
 const VERB: Record<FarmActionKind, string> = {
@@ -321,10 +324,12 @@ export class FarmingFeature {
         d.audio.play('plant');
         d.particles.emit('seeds', c.x, y + 0.25, c.z, 6);
         d.inventoryChanged();
+        if (detail.crop) d.onEvent?.({ type: 'plant', item: detail.crop });
         break;
       case 'water':
         d.audio.play('water');
         d.particles.emit('water', c.x, y + 0.5, c.z, 12);
+        d.onEvent?.({ type: 'water' });
         break;
       case 'refill':
         d.audio.play('refill');
@@ -341,6 +346,8 @@ export class FarmingFeature {
         if (detail.drops?.length) {
           setTimeout(() => d.audio.play('pickup'), 150);
           d.showPickups(c.x, y + 1, c.z, detail.drops);
+          for (const it of detail.drops)
+            d.onEvent?.({ type: 'harvest', item: it.item, qty: it.qty });
         } else d.say('Your bag is full');
         d.inventoryChanged();
         break;

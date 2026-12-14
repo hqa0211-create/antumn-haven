@@ -4,10 +4,22 @@ import { QUALITY_LEVELS, type QualitySetting } from '../render/quality';
 export interface Settings {
   quality: QualitySetting;
   showStats: boolean;
+  /** Sound effects and ambience. */
   sound: boolean;
+  music: boolean;
+  /** 0..1 */
+  soundVolume: number;
+  musicVolume: number;
 }
 
-export const DEFAULT_SETTINGS: Settings = { quality: 'auto', showStats: false, sound: true };
+export const DEFAULT_SETTINGS: Settings = {
+  quality: 'auto',
+  showStats: false,
+  sound: true,
+  music: true,
+  soundVolume: 0.8,
+  musicVolume: 0.6,
+};
 const KEY = 'autumn-haven:settings';
 
 export function parseSettings(raw: string | null): Settings {
@@ -21,7 +33,17 @@ export function parseSettings(raw: string | null): Settings {
     const showStats =
       typeof data.showStats === 'boolean' ? data.showStats : DEFAULT_SETTINGS.showStats;
     const sound = typeof data.sound === 'boolean' ? data.sound : DEFAULT_SETTINGS.sound;
-    return { quality, showStats, sound };
+    const music = typeof data.music === 'boolean' ? data.music : DEFAULT_SETTINGS.music;
+    const vol = (v: unknown, d: number) =>
+      typeof v === 'number' && Number.isFinite(v) ? Math.min(Math.max(v, 0), 1) : d;
+    return {
+      quality,
+      showStats,
+      sound,
+      music,
+      soundVolume: vol(data.soundVolume, DEFAULT_SETTINGS.soundVolume),
+      musicVolume: vol(data.musicVolume, DEFAULT_SETTINGS.musicVolume),
+    };
   } catch {
     return { ...DEFAULT_SETTINGS };
   }

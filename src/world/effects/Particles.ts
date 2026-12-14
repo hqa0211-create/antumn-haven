@@ -27,7 +27,10 @@ export type BurstKind =
   | 'soil'
   | 'water'
   | 'seeds'
-  | 'splash';
+  | 'splash'
+  | 'hearts'
+  | 'feathers'
+  | 'wool';
 
 interface Style {
   readonly size: readonly [number, number, number];
@@ -97,6 +100,39 @@ const STYLES: Readonly<Record<BurstKind, Style>> = {
     life: [0.5, 0.8],
     spin: 8,
     flutter: 0,
+  },
+  hearts: {
+    size: [0.09, 0.09, 0.03],
+    colors: [0xff6f91, 0xff8fa6, 0xf0485f],
+    speed: [0.2, 0.6],
+    up: [1.0, 1.6],
+    gravity: -0.8,
+    drag: 1.8,
+    life: [0.9, 1.4],
+    spin: 2,
+    flutter: 0.6,
+  },
+  feathers: {
+    size: [0.09, 0.012, 0.05],
+    colors: [0xf6f1e6, 0xe8dfcf, 0xd9cdb8],
+    speed: [0.5, 1.6],
+    up: [0.8, 1.8],
+    gravity: 2.2,
+    drag: 2.4,
+    life: [0.9, 1.6],
+    spin: 6,
+    flutter: 1.2,
+  },
+  wool: {
+    size: [0.12, 0.09, 0.1],
+    colors: [0xf4ecdc, 0xe9dcc4, 0xfaf5ea],
+    speed: [0.6, 1.6],
+    up: [0.8, 1.6],
+    gravity: 3,
+    drag: 2,
+    life: [0.8, 1.3],
+    spin: 4,
+    flutter: 0.8,
   },
   sparkle: {
     size: [0.06, 0.06, 0.06],

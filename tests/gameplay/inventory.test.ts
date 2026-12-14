@@ -61,3 +61,23 @@ describe('inventory', () => {
     expect(deserializeInventory('nope', 3).slots).toEqual([null, null, null]);
   });
 });
+
+describe('moving slots', () => {
+  it('swaps different items and merges the same item', async () => {
+    const { moveSlot } = await import('@/gameplay/inventory/inventory.system');
+    const inv = createInventory(4);
+    inv.slots[0] = { item: 'axe', qty: 1 };
+    inv.slots[1] = { item: 'wood', qty: 90 };
+    inv.slots[2] = { item: 'wood', qty: 20 };
+    expect(moveSlot(inv, 0, 3)).toBe(true);
+    expect(inv.slots[0]).toBeNull();
+    expect(inv.slots[3]).toEqual({ item: 'axe', qty: 1 });
+    expect(moveSlot(inv, 2, 1)).toBe(true);
+    expect(inv.slots[1]).toEqual({ item: 'wood', qty: 99 });
+    expect(inv.slots[2]).toEqual({ item: 'wood', qty: 11 });
+    expect(moveSlot(inv, 1, 3)).toBe(true);
+    expect(inv.slots[3]).toEqual({ item: 'wood', qty: 99 });
+    expect(inv.slots[1]).toEqual({ item: 'axe', qty: 1 });
+    expect(moveSlot(inv, 0, 1)).toBe(false);
+  });
+});

@@ -19,10 +19,12 @@ export type ItemId =
   | 'wateringCan'
   | 'fishingRod'
   | 'hammer'
+  | ProductId
   | CropId
   | SeedId
   | FishId;
-export type ItemCategory = 'resource' | 'food' | 'tool' | 'seed' | 'crop' | 'fish';
+export type ProductId = 'egg' | 'duckEgg' | 'milk' | 'wool';
+export type ItemCategory = 'resource' | 'food' | 'tool' | 'seed' | 'crop' | 'fish' | 'product';
 export type ToolId = Extract<
   ItemId,
   'axe' | 'pickaxe' | 'hoe' | 'wateringCan' | 'fishingRod' | 'hammer'
@@ -107,6 +109,34 @@ export const ITEMS: Readonly<Record<ItemId, ItemDef>> = {
     category: 'tool',
     stack: 1,
     description: 'Builds houses, coops, chests, fences, lamps and furniture on the building plots.',
+  },
+  egg: {
+    id: 'egg',
+    name: 'Egg',
+    category: 'product',
+    stack: 99,
+    description: 'A fresh brown egg from one of your hens.',
+  },
+  duckEgg: {
+    id: 'duckEgg',
+    name: 'Duck Egg',
+    category: 'product',
+    stack: 99,
+    description: 'A big pale-blue egg from the lake ducks.',
+  },
+  milk: {
+    id: 'milk',
+    name: 'Milk',
+    category: 'product',
+    stack: 99,
+    description: 'Creamy milk from a happy cow.',
+  },
+  wool: {
+    id: 'wool',
+    name: 'Wool',
+    category: 'product',
+    stack: 99,
+    description: 'Soft, warm wool sheared from a sheep.',
   },
   ...fishItems(),
   ...cropItems('carrot', 'Carrot', 'Crunchy and sweet.', 'Plant in tilled soil. Ready quickly.'),

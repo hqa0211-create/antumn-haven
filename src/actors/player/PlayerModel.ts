@@ -92,6 +92,8 @@ export class PlayerModel {
   private action: { kind: PlayerAction; t: number; duration: number; impact: number } | null = null;
   /** Seconds the tool stays in hand after the last action. */
   private toolTimer = 0;
+  /** The tool chosen on the hotbar: carried whenever the hands are free. */
+  private held: HeldTool | null = null;
   private readonly material = new MeshLambertMaterial({ vertexColors: true });
   /**
    * Drawn only where something in front hides the player (depth test "greater"). It must be
@@ -106,6 +108,9 @@ export class PlayerModel {
   private readonly geometries: BufferGeometry[] = [];
 
   private phase = 0;
+  private lastStep = 0;
+  /** Counts footsteps (the game plays a sound whenever it changes). */
+  steps = 0;
   private time = 0;
   private walkBlend = 0;
   private lean = 0;
@@ -372,6 +377,11 @@ export class PlayerModel {
     this.toolTimer = tool ? 3 : 0;
   }
 
+  /** Carries a tool (chosen on the hotbar) when not swinging or fishing; null = empty hands. */
+  setHeld(tool: HeldTool | null): void {
+    this.held = tool;
+  }
+
   get acting(): boolean {
     return this.action !== null;
   }
@@ -406,6 +416,12 @@ export class PlayerModel {
 
     // Stride frequency rises with speed.
     if (w > 0.02) this.phase += dt * (5.2 + speed * 1.7);
+    // A footstep each time a foot comes down (twice per stride), for footstep sounds.
+    const stepIndex = Math.floor(this.phase / Math.PI);
+    if (stepIndex !== this.lastStep) {
+      this.lastStep = stepIndex;
+      if (w > 0.35) this.steps++;
+    }
     const s = Math.sin(this.phase);
     const c = Math.cos(this.phase);
 
@@ -452,6 +468,8 @@ export class PlayerModel {
         this.toolTimer = 0;
       }
     }
+    if (!this.action && this.toolTimer <= 0 && !this.fishing)
+      for (const [id, g] of Object.entries(this.tools)) g.visible = id === this.held;
   }
 
   private pour = 0;

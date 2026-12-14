@@ -10,6 +10,8 @@ import {
   FARM_GATE,
   HAY_BALES,
   LANTERNS,
+  MARKET,
+  PASTURE,
   RAIN_BARREL,
   RIVER_FISHING_SPOTS,
   ROWBOAT,
@@ -18,8 +20,10 @@ import {
   VILLAGE_HOUSES,
   WELL,
 } from '../layout/valley';
+import type { LightSource } from '../effects/LanternLights';
 import type { Heightfield } from '../terrain/heightfield';
 import { buildHouse } from './house';
+import { buildMarketStall, buildMerchant, MARKET_LANTERN_LOCAL } from './market';
 import {
   buildDeck,
   buildFence,
@@ -41,6 +45,10 @@ export interface PropsHandle {
   /** World position of the cottage chimney top (for smoke). */
   readonly chimney: [number, number, number];
   readonly rowboat: Mesh;
+  /** The market's merchant (animated by the game: a gentle idle sway). */
+  readonly merchant: Mesh;
+  /** Where lanterns and lit windows cast light at night. */
+  readonly lights: LightSource[];
   dispose(): void;
 }
 
@@ -54,6 +62,16 @@ export function createProps(hf: Heightfield, materials: WorldMaterials): PropsHa
   const solid: BufferGeometry[] = [];
   const glow: BufferGeometry[] = [];
   const ground = (x: number, z: number) => hf.sample(x, z);
+  const lights: LightSource[] = [];
+  // In front of a house's door, a little above head height.
+  const doorLight = (h: typeof COTTAGE, strength: number) => {
+    const d = h.depth / 2 + 0.9;
+    const x = h.x + Math.sin(h.rotY) * d;
+    const z = h.z + Math.cos(h.rotY) * d;
+    lights.push({ x, y: ground(x, z) + 2.3, z, strength, range: 10 });
+  };
+  doorLight(COTTAGE, 1.3);
+  for (const h of VILLAGE_HOUSES) doorLight(h, 0.9);
 
   const cottage = buildHouse(COTTAGE, ground(COTTAGE.x, COTTAGE.z) - 0.05);
   solid.push(cottage.solid);
@@ -72,6 +90,7 @@ export function createProps(hf: Heightfield, materials: WorldMaterials): PropsHa
 
   for (const l of LANTERNS) {
     const g = buildLantern(l.x, ground(l.x, l.z), l.z);
+    lights.push({ x: l.x + 0.38, y: ground(l.x, l.z) + 1.55, z: l.z, strength: 1, range: 9 });
     solid.push(g.solid);
     glow.push(g.glow);
   }
@@ -94,6 +113,23 @@ export function createProps(hf: Heightfield, materials: WorldMaterials): PropsHa
     const sign = plotSign(zone);
     solid.push(buildPlotSign(sign.x, ground(sign.x, sign.z), sign.z, sign.rotY));
   }
+  // The village market stall.
+  {
+    const my = ground(MARKET.x, MARKET.z);
+    const stall = buildMarketStall(MARKET.x, my, MARKET.z, MARKET.rotY);
+    solid.push(stall.solid);
+    glow.push(stall.glow);
+    const [lx, ly, lz] = MARKET_LANTERN_LOCAL;
+    const c = Math.cos(MARKET.rotY);
+    const sn = Math.sin(MARKET.rotY);
+    lights.push({
+      x: MARKET.x + c * lx + sn * lz,
+      y: my + ly,
+      z: MARKET.z - sn * lx + c * lz,
+      strength: 1,
+      range: 9,
+    });
+  }
   solid.push(buildScarecrow(SCARECROW.x, ground(SCARECROW.x, SCARECROW.z), SCARECROW.z));
 
   // Farm: fence (gate gap facing the cottage) + furrows.
@@ -112,6 +148,22 @@ export function createProps(hf: Heightfield, materials: WorldMaterials): PropsHa
       fp(FARM.x - hw, gateBottom),
     ]),
   );
+  // Pasture: a fence round the animals' field, with a gap facing the farm.
+  {
+    const p = PASTURE;
+    const g0 = p.gateZ - p.gateWidth / 2;
+    const g1 = p.gateZ + p.gateWidth / 2;
+    solid.push(
+      buildFence([
+        fp(p.x0, g0),
+        fp(p.x0, p.z0),
+        fp(p.x1, p.z0),
+        fp(p.x1, p.z1),
+        fp(p.x0, p.z1),
+        fp(p.x0, g1),
+      ]),
+    );
+  }
   // The field inside the fence is farmland: plots, soil and crops are drawn by the farming
   // view (gameplay/farming), not here.
 
@@ -138,14 +190,31 @@ export function createProps(hf: Heightfield, materials: WorldMaterials): PropsHa
   rowboat.castShadow = true;
   group.add(rowboat);
 
+  // The merchant stands behind the counter.
+  const merchantGeo = buildMerchant();
+  const merchant = new Mesh(merchantGeo, materials.flat);
+  merchant.name = 'merchant';
+  const mz = -0.35;
+  merchant.position.set(
+    MARKET.x + Math.sin(MARKET.rotY) * mz,
+    ground(MARKET.x, MARKET.z),
+    MARKET.z + Math.cos(MARKET.rotY) * mz,
+  );
+  merchant.rotation.y = MARKET.rotY;
+  merchant.castShadow = true;
+  group.add(merchant);
+
   return {
     group,
     chimney: cottage.chimney ?? [COTTAGE.x, 6, COTTAGE.z],
     rowboat,
+    merchant,
+    lights,
     dispose() {
       solidGeo.dispose();
       glowGeo.dispose();
       boatGeo.dispose();
+      merchantGeo.dispose();
     },
   };
 }

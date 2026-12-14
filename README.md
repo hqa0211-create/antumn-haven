@@ -6,14 +6,15 @@ landscape, touch-first, installable as a PWA.
 Stack: TypeScript · Vite · Three.js (WebGL2) · Preact · IndexedDB · Workbox PWA.
 See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for the design and roadmap.
 
-> Status: **Phase 3 (building)**, on top of Phase 2C (fishing), Phase 2B (farming), Phase 2A
-> (resource gathering) and the Phase 1 3D valley. Chop trees, mine rocks and collect branches and
-> berries. On the farm, till plots, plant six crops, water them, watch them grow and harvest them.
-> Fish the lake and the river fishing spots for nine species and fill in the fish journal. With
-> the hammer, build wooden houses, chicken coops, storage chests, fences and gates, lamps and
-> furniture on three building plots: preview, rotate, snap to a grid (or place freely), then
-> build, move or take down. Everything is saved on the device. Animals and the other systems come
-> in later phases (see the roadmap).
+> Status: **Phase 4 (game polish & final systems)**, on top of Phase 3 (building), 2C (fishing),
+> 2B (farming), 2A (gathering) and the Phase 1 valley. A full day and night (sunsets, stars,
+> lantern light, fireflies) with sleeping in the cottage; generative music and nature sounds;
+> cows, sheep, hens and ducks to pet, feed, milk, shear and collect eggs from; starter quests,
+> three daily jobs, coins and a village market stall to sell produce and buy seeds, supplies and
+> animals; a hotbar for choosing tools; satchel categories; automatic graphics step-down and
+> graphics-context recovery for mobile Safari. Gathering, farming (six crops), fishing (nine
+> species and a journal) and building (houses, coops, chests, fences, lamps, furniture) from
+> earlier phases are all part of the loop. Everything is saved on the device.
 
 ## Scripts
 

@@ -51,6 +51,11 @@ export class AdaptiveResolution {
     this.fastEvals = 0;
   }
 
+  /** Already at the lowest resolution allowed. */
+  get atMin(): boolean {
+    return this.value <= this.min + 1e-6;
+  }
+
   get averageFrameMs(): number {
     return this.ema;
   }

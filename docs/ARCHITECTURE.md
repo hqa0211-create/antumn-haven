@@ -78,6 +78,11 @@ Every gameplay module has four parts: `*.state.ts` (data), `*.system.ts` (rules,
    - **3. Building system** (requested ahead of the rest of Phases 3–5): build mode, placement
      preview, grid snapping, rotation, building plots, costs, houses, coops, chests, fences,
      lamps, furniture. ← **in review**
+   - **4. Game polish & final systems**: hotbar and tool selection, item categories; animals
+     (chickens, cows, sheep, ducks) and their products; the day/night cycle (sun, sunset, night
+     sky, stars, lantern light) and sleeping; starter quests, daily jobs, coins and the market;
+     music and nature sounds; save version 5; graphics step-down and context recovery.
+     ← **in review**
 3. Interaction, inventory, gathering: the parts not covered by 2A (more interactables, item use).
 4. Farming: the parts not covered by 2B (more crops, fertiliser, sprinklers, selling produce)
 5. Building & crafting: the parts not covered by the Phase 3 building system (paths, crafting,
@@ -381,7 +386,7 @@ and Store all (tools stay in the satchel). Walking away closes it.
 
 **Life.** Pieces rise with a little overshoot while the player hammers, then chime with
 sparkles. Gates swing open as the player walks up, chest lids open, lamps and lanterns glow, and
-the coop's window is lit (ready for chickens in Phase 6).
+the coop's window is lit (two hens move into every coop; see Phase 4).
 
 **Layers.**
 
@@ -405,3 +410,87 @@ hammer.
 
 **Decisions to review.** Houses are outside-only for now (no interiors). Furniture goes
 outdoors. Taking a piece down refunds everything. Building happens only on the three plots.
+
+## Phase 4: game polish & final systems
+
+**Day and night** (`gameplay/time/time.system.ts`, `world/sky/dayCycle.ts`,
+`game/features/DayNightFeature.ts`). The clock runs in game minutes: a daytime hour lasts 50 s
+and night (8 PM–6 AM) runs twice as fast, so a full day is about 16 minutes. A new day starts at
+dawn. Keyframed sky lighting (sun colour, direction and strength, hemisphere light, fog, sky
+gradient) blends through dawn, golden afternoon, sunset and night; the sky shader adds stars and
+a moon, and the water darkens with the light. From dusk, a fixed pool of point lights follows the
+nearest lanterns, lamp posts, windows and the market lantern (one, three or five by preset, so
+nightfall never recompiles shaders), and fireflies drift near the player. From 6 PM the action
+button by the cottage door says **Sleep**: the screen fades, the night passes (crops keep
+growing) and the next morning begins. The HUD shows the day, the time and a small sun/moon dial.
+
+**Audio** (`audio/`). Everything is synthesised with Web Audio (no files). Three buses: sound
+effects, music and ambience, through a compressor, with separate volume sliders and a music
+toggle in Settings. The music is generative: slow chord progressions in a few keys with a pad,
+bass and a pentatonic melody through an echo, quieter music-box pieces at night, with rests
+between pieces. Ambience mixes wind gusts, the river and lake by distance, daytime birds (more in
+the forest), and crickets and an owl at night. Footsteps follow the walk cycle and change on
+grass, dirt and wood. New effects for animals, coins, the shop and completed quests.
+
+**Animals** (`data/animals.ts`, `gameplay/animals/`, `game/features/AnimalsFeature.ts`). A
+fenced pasture east of the farm (a trail leads there from the farm gate) holds two cows, three
+sheep and three hens with a starter coop, a water trough and a hay feeder; three ducks live on
+Mirror Lake with a nest on the south shore. Animals wander, graze, peck and dabble (idle and
+walking animations with leg swing, head bob and tails), keep apart from each other, step out of
+the player's way, call now and then (panned to where they are), and settle down at night. Cows
+and sheep are solid. Hens and ducks lay eggs by the coop ramp or in the nest; cows give milk and
+sheep grow wool (the fleece visibly grows back after shearing). A golden marker shows what's
+ready. Walk up (or tap the animal or egg) and the action button collects, pets (once a day) or
+feeds a wheat (once a day; halves the wait). Petting and feeding raise friendship hearts; at
+three hearts or more, an animal sometimes gives two. Every coop the player builds comes with two
+hens; hens bought at the market need coop room (four per coop). All animals are drawn as a dozen
+instanced meshes, whatever their number.
+
+| Animal | Product  | Every | Sells for |
+| ------ | -------- | ----- | --------- |
+| Hen    | Egg      | 4 min | 12        |
+| Cow    | Milk     | 7 min | 28        |
+| Sheep  | Wool     | 9 min | 34        |
+| Duck   | Duck egg | 5 min | 18        |
+
+**Progression** (`data/quests.ts`, `data/market.ts`, `gameplay/progression/`,
+`game/features/ProgressionFeature.ts`). Every feature reports what the player does as a
+`GameEvent` (gather, plant, water, harvest, catch, build, collect, pet, feed, sell, buy). Ten
+starter quests walk a new player through the valley (firewood, stones, sowing, a harvest, meeting
+the herd, animal products, fishing, the market, shopping, building), each paying coins and
+sometimes items. Each morning brings three daily jobs drawn from a pool (the same jobs for the
+same day number, so reloading never rerolls), each paying coins, plus a bonus for finishing all
+three. Completions pop up as a card. The quest tracker under the clock shows the active quest and
+today's jobs (folded on phones; tap to unfold). Coins (50 to start) show next to the clock.
+
+**Market.** A striped market stall with a merchant stands in Maplewood Village. Walking up (or
+tapping the stall) makes the action button say **Trade**. Sell: crops, fish (by rarity), eggs,
+milk, wool, berries, wood and stone, one at a time or all at once. Buy: seed packets, wood,
+stone, wheat for feed, and animals (hens need coop room; the pasture holds four cows and six
+sheep, the pond six ducks).
+
+**Satchel and hotbar.** The satchel's first row is the hotbar along the bottom of the screen
+(keys 1–8). Tapping a tool carries it (visible in the player's hand) and makes the action
+button prefer its job: the axe and pickaxe gather before anything else, the hoe and can work
+the farm, the rod casts, seeds select that crop, wheat feeds animals. Tapping it again goes
+back to **Auto** (the action fits whatever is ahead). The hammer opens build mode. The satchel
+panel filters by category (tools, materials, crops and seeds, fish, animal goods) and moves
+items: tap one, then tap another slot to swap or stack.
+
+**Mobile.** On the Auto preset, a performance monitor watches the frame rate: when adaptive
+resolution is already at its lowest and the game still runs under 30 FPS for four seconds, it
+steps down one preset and says so. The stats overlay adds the slowest recent frame. If mobile
+Safari takes the graphics context away, the game pauses and saves; when Safari gives it back,
+Three.js rebuilds its resources and the game carries on without a reload. Only if it stays lost
+for four seconds does the "Tap to continue" screen appear (and it goes away if the context comes
+back). The new HUD pieces have phone layouts (smaller hotbar, folded quest tracker).
+
+**Saving.** Save version 5 adds the clock (day and time), the animals (kind, name, home,
+position, friendship, produce, eggs, last petted and fed day, coops already stocked), progression
+(coins, quest and progress, today's jobs, lifetime earnings) and the selected hotbar slot.
+Version 4 saves migrate: everything new starts fresh (the starter flock moves in, existing coops
+get their hens).
+
+**Decisions to review.** Day length (about 16 minutes) and night speed. Rewards and prices.
+Whether animals should also be sellable. Whether a hen or duck should walk to its nest to lay.
+Seasons stay out of scope (autumn only), but the clock and sky data allow them later.

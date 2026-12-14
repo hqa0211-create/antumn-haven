@@ -39,6 +39,9 @@ export function GameScreen({ capabilities, settings, onSettingsChange, onExit }:
           container: el,
           quality: settings.quality,
           sound: settings.sound,
+          music: settings.music,
+          soundVolume: settings.soundVolume,
+          musicVolume: settings.musicVolume,
           device: {
             isIPad: capabilities?.isIPad ?? false,
             isTouch: capabilities?.isTouch ?? false,
@@ -48,6 +51,7 @@ export function GameScreen({ capabilities, settings, onSettingsChange, onExit }:
             if (!cancelled) setPhase({ kind: 'loading', progress, label });
           },
           onContextLost: () => setPhase({ kind: 'context-lost' }),
+          onContextRestored: () => setPhase({ kind: 'ready' }),
         });
         if (cancelled) {
           instance.dispose();
@@ -82,6 +86,14 @@ export function GameScreen({ capabilities, settings, onSettingsChange, onExit }:
   useEffect(() => {
     game?.setSound(settings.sound);
   }, [game, settings.sound]);
+
+  useEffect(() => {
+    game?.setMusic(settings.music);
+  }, [game, settings.music]);
+
+  useEffect(() => {
+    game?.setVolumes(settings.soundVolume, settings.musicVolume);
+  }, [game, settings.soundVolume, settings.musicVolume]);
 
   const newGame = async () => {
     if (!game) return;

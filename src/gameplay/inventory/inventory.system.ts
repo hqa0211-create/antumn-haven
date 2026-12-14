@@ -66,3 +66,31 @@ export function totals(inv: InventoryState): Map<ItemId, number> {
   for (const s of inv.slots) if (s) out.set(s.item, (out.get(s.item) ?? 0) + s.qty);
   return out;
 }
+
+/**
+ * Moves the stack in slot `from` onto slot `to`: merges into a stack of the same item (as much
+ * as fits), otherwise swaps the two slots. Returns true if anything changed.
+ */
+export function moveSlot(inv: InventoryState, from: number, to: number): boolean {
+  const slots = inv.slots;
+  if (from === to || from < 0 || to < 0 || from >= slots.length || to >= slots.length) return false;
+  const a = slots[from];
+  if (!a) return false;
+  const b = slots[to];
+  if (b && b.item === a.item) {
+    const room = ITEMS[a.item].stack - b.qty;
+    if (room <= 0) {
+      slots[from] = b;
+      slots[to] = a;
+      return true;
+    }
+    const n = Math.min(room, a.qty);
+    b.qty += n;
+    a.qty -= n;
+    if (a.qty <= 0) slots[from] = null;
+    return true;
+  }
+  slots[from] = b ?? null;
+  slots[to] = a;
+  return true;
+}

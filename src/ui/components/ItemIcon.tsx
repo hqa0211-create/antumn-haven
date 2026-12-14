@@ -183,6 +183,83 @@ const seedPacket = (crop: CropId, color: string) => (
 const ICONS: Record<ItemId, preact.JSX.Element> = {
   ...CROP_ICONS,
   ...FISH_ICONS,
+  egg: (
+    <g>
+      <ellipse cx="16" cy="27.5" rx="8" ry="1.8" fill="#000" opacity="0.18" />
+      <path
+        d="M16 4 C9 4 6.5 15 6.5 19 C6.5 24.5 10.6 28 16 28 C21.4 28 25.5 24.5 25.5 19 C25.5 15 23 4 16 4 Z"
+        fill="#d9a46c"
+      />
+      <path
+        d="M12 9 C10.5 11 9.6 14 9.4 16.5"
+        stroke="#f3d1a6"
+        stroke-width="2.2"
+        stroke-linecap="round"
+        fill="none"
+      />
+      <circle cx="19" cy="21" r="0.9" fill="#b98250" />
+      <circle cx="21.5" cy="17" r="0.7" fill="#b98250" />
+    </g>
+  ),
+  duckEgg: (
+    <g>
+      <ellipse cx="16" cy="27.5" rx="8.5" ry="1.8" fill="#000" opacity="0.18" />
+      <path
+        d="M16 3.5 C8.6 3.5 6 15 6 19 C6 24.8 10.4 28.3 16 28.3 C21.6 28.3 26 24.8 26 19 C26 15 23.4 3.5 16 3.5 Z"
+        fill="#cfe4e0"
+      />
+      <path
+        d="M11.6 9 C10 11 9.1 14 8.9 16.6"
+        stroke="#f2fbf9"
+        stroke-width="2.2"
+        stroke-linecap="round"
+        fill="none"
+      />
+      <circle cx="20" cy="20" r="0.8" fill="#a9c6c1" />
+    </g>
+  ),
+  milk: (
+    <g>
+      <path
+        d="M12 3 H20 V6 L23 10.5 V27 Q23 29 21 29 H11 Q9 29 9 27 V10.5 L12 6 Z"
+        fill="#f5f1e8"
+      />
+      <path d="M12 3 H20 V5.4 H12 Z" fill="#4e7fc2" />
+      <path d="M9 15 H23 V22 H9 Z" fill="#4e7fc2" />
+      <path
+        d="M13 17.2 h6 M13 19.6 h4"
+        stroke="#f5f1e8"
+        stroke-width="1.2"
+        stroke-linecap="round"
+      />
+      <path
+        d="M11 11 V26"
+        stroke="#ffffff"
+        stroke-width="1.6"
+        stroke-linecap="round"
+        opacity="0.8"
+      />
+    </g>
+  ),
+  wool: (
+    <g>
+      <circle cx="16" cy="17" r="11" fill="#f1e6d2" />
+      <path
+        d="M7 13 C12 10 20 10 25 14 M6 18 C12 15 21 15 26.5 19 M8 23 C13 20.5 20 20.5 24.5 24"
+        stroke="#d8c6a6"
+        stroke-width="1.6"
+        fill="none"
+        stroke-linecap="round"
+      />
+      <path
+        d="M22 26 Q27 28 28 30"
+        stroke="#d8c6a6"
+        stroke-width="1.6"
+        fill="none"
+        stroke-linecap="round"
+      />
+    </g>
+  ),
   fishingRod: (
     <g>
       <path d="M5 29 L27 4" stroke="#6b4a2e" stroke-width="2" stroke-linecap="round" />

@@ -1,16 +1,19 @@
 import { FARM_STARTER_ITEMS, ITEMS } from '../data/items';
+import type { AnimalsSave } from '../gameplay/animals/animals.save';
 import type { BuildingSave } from '../gameplay/building/building.save';
 import type { FarmSave } from '../gameplay/farming/farming.save';
 import type { FishingSave } from '../gameplay/fishing/fishing.save';
 import type { GatheringSave } from '../gameplay/gathering/gathering.save';
 import type { InventorySave } from '../gameplay/inventory/inventory.save';
+import type { ProgressionSave } from '../gameplay/progression/progression.system';
+import type { ClockSave } from '../gameplay/time/time.system';
 
 /**
  * The save file. Every change to its shape bumps `SAVE_VERSION` and adds a migration from the
  * previous version, so old saves on players' devices always load.
  */
 
-export const SAVE_VERSION = 4;
+export const SAVE_VERSION = 5;
 
 export interface SaveData {
   readonly version: typeof SAVE_VERSION;
@@ -28,6 +31,14 @@ export interface SaveData {
   readonly fishing: FishingSave | null;
   /** Everything the player has built, and what's in the chests (null = nothing yet). */
   readonly buildings: BuildingSave | null;
+  /** Day number and time of day (null = a new game's first morning). */
+  readonly clock: ClockSave | null;
+  /** The farm animals (null = a new flock is set up). */
+  readonly animals: AnimalsSave | null;
+  /** Coins, quests and the day's objectives (null = a new game's). */
+  readonly progression: ProgressionSave | null;
+  /** The hotbar slot in hand (index into the satchel's first row), or null for none. */
+  readonly selectedSlot: number | null;
 }
 
 type Migration = (old: Record<string, unknown>) => Record<string, unknown>;
@@ -63,6 +74,15 @@ const MIGRATIONS: Readonly<Record<number, Migration>> = {
     if (!has && free >= 0) inventory[free] = { item: 'hammer', qty: 1 };
     return { ...old, version: 4, inventory, buildings: null };
   },
+  // v4 → v5 (day and night, animals, progression): everything new starts fresh.
+  4: (old) => ({
+    ...old,
+    version: 5,
+    clock: null,
+    animals: null,
+    progression: null,
+    selectedSlot: null,
+  }),
 };
 
 export type LoadResult =
@@ -106,6 +126,17 @@ export function migrateSave(raw: unknown): LoadResult {
       buildings:
         data.buildings && typeof data.buildings === 'object'
           ? (data.buildings as BuildingSave)
+          : null,
+      clock: data.clock && typeof data.clock === 'object' ? (data.clock as ClockSave) : null,
+      animals:
+        data.animals && typeof data.animals === 'object' ? (data.animals as AnimalsSave) : null,
+      progression:
+        data.progression && typeof data.progression === 'object'
+          ? (data.progression as ProgressionSave)
+          : null,
+      selectedSlot:
+        typeof data.selectedSlot === 'number' && Number.isInteger(data.selectedSlot)
+          ? data.selectedSlot
           : null,
     },
   };

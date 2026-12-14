@@ -234,6 +234,19 @@ export const PATHS: readonly PathDef[] = [
     ],
   },
   {
+    id: 'pasture-trail',
+    width: 1.4,
+    style: 'trail',
+    points: [
+      { x: 14.4, z: 1.4 },
+      { x: 14.4, z: -5.4 },
+      { x: 23, z: -6.1 },
+      { x: 32.4, z: -5.2 },
+      { x: 32.6, z: 3.5 },
+      { x: 35, z: 3.5 },
+    ],
+  },
+  {
     id: 'hidden-trail',
     width: 1.5,
     style: 'trail',
@@ -307,6 +320,40 @@ export function plotSign(zone: BuildZone): { x: number; z: number; rotY: number 
   const sx = x + Math.sign(x - cx) * 0.9;
   const sz = z + Math.sign(z - cz) * 0.9;
   return { x: sx, z: sz, rotY: Math.atan2(sx - cx, sz - cz) };
+}
+
+/**
+ * The animal pasture east of the farm: a fenced meadow where the cows, sheep and chickens live,
+ * with a gate in the west fence facing the farm. Axis-aligned, `x0..x1` × `z0..z1`.
+ */
+export const PASTURE = { x0: 34, x1: 45.5, z0: -2.5, z1: 9.5, gateZ: 3.5, gateWidth: 2.6 } as const;
+/** The chicken coop that comes with the farm (in the pasture's north-east corner, door west). */
+export const STARTER_COOP = { x: 43.4, z: -0.2, rotY: -Math.PI / 2 } as const;
+export const WATER_TROUGH = { x: 37.2, z: 8.2, rotY: 0 } as const;
+export const HAY_FEEDER = { x: 41.6, z: 8.3, rotY: 0 } as const;
+
+/** Where the ducks swim (a calm stretch of the lake) and where they lay their eggs. */
+export const DUCK_POND = { x: 37, z: 40, radius: 7.5 } as const;
+export const DUCK_NEST = { x: 41.6, z: 28.6 } as const;
+
+/**
+ * The village market stall: buy seeds and supplies, sell the farm's produce. Faces the path
+ * coming in from the farm.
+ */
+export const MARKET = { x: -38.6, z: 11.2, rotY: Math.atan2(-30 - -38.6, 4 - 11.2) } as const;
+/** Where the player stands to trade: in front of the counter. */
+export function marketFront(): { x: number; z: number } {
+  return { x: MARKET.x + Math.sin(MARKET.rotY) * 2.3, z: MARKET.z + Math.cos(MARKET.rotY) * 2.3 };
+}
+
+/** Areas the world scatter keeps free of trees, rocks and bushes. */
+export function isReserved(x: number, z: number, margin = 0): boolean {
+  if (buildZoneAt(x, z, margin)) return true;
+  const m = margin + 1;
+  if (x >= PASTURE.x0 - m && x <= PASTURE.x1 + m && z >= PASTURE.z0 - m && z <= PASTURE.z1 + m)
+    return true;
+  if (Math.hypot(x - MARKET.x, z - MARKET.z) < 4.5 + margin) return true;
+  return Math.hypot(x - DUCK_NEST.x, z - DUCK_NEST.z) < 2 + margin;
 }
 
 /** Rectangles kept clear of trees and rocks (buildings, yards, the farm). */
