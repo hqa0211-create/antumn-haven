@@ -70,9 +70,11 @@ Every gameplay module has four parts: `*.state.ts` (data), `*.system.ts` (rules,
    - **2A. Resource gathering** (requested ahead of the rest of Phases 2–3): the IndexedDB save
      system, inventory, target picking and the action button, and gathering (axe, pickaxe,
      branches, berries). ← **in review**
+   - **2B. Farming system** (requested ahead of Phase 4): plots, seeds, watering, growth
+     stages, harvest, six crops. ← **in review**
    - Still to come: the day/night cycle and time module.
 3. Interaction, inventory, gathering: the parts not covered by 2A (more interactables, item use).
-4. Farming (plant, water, grow, harvest; crop data)
+4. Farming: the parts not covered by 2B (more crops, fertiliser, sprinklers, selling produce)
 5. Building & crafting (houses, fences, paths, furniture, storage)
 6. Animals & animal products
 7. Fishing (multiple species)
@@ -198,3 +200,59 @@ starts with an axe and a pickaxe.
 | Contents | Play time, player position, inventory and every touched node                                         |
 | When     | 1.5 s after progress, every 20 s, and when the app is hidden or closed                               |
 | Reset    | Settings → "Start a new game"                                                                        |
+
+## Phase 2B: farming
+
+**The field.** The fenced field east of the cottage is farmland: a grid of 14 × 11 one-metre
+plots (`gameplay/farming/farmland.ts`). The scarecrow's spot can't be farmed. The decorative
+crop rows from Phase 1 were removed, so every crop in the field is a real one. A new game (or a
+save from before farming) starts with a row of ripe wheat and a row of half-grown carrots by the
+gate. The kit adds a hoe, a watering can and seeds for every crop.
+
+**The loop.** Till → plant → water → grow → harvest.
+
+- One watering keeps a plot moist for 5 minutes of play. Crops grow **only while the soil is
+  moist**, so a dry crop pauses (it never dies).
+- The watering can holds 12 waterings. Refill it at the new rain barrel by the farm gate, the
+  village well, the lake or the river.
+- Harvests give produce and usually seeds back, so the farm sustains itself.
+- Strawberries regrow after picking.
+- Growth runs on play time, which is saved, so crops don't grow while the game is closed. Real
+  time and the calendar come with the time module.
+
+| Crop       | Grows in | Yield | Seeds back | Notes            |
+| ---------- | -------- | ----- | ---------- | ---------------- |
+| Carrot     | 3 min    | 1–2   | 1–2        |                  |
+| Wheat      | 4 min    | 2–3   | 1–2        |                  |
+| Potato     | 5 min    | 2–4   | 1          |                  |
+| Strawberry | 5 min    | 2–3   | 0–1        | regrows in 100 s |
+| Corn       | 7 min    | 1–2   | 1–2        |                  |
+| Pumpkin    | 9 min    | 1     | 1–2        |                  |
+
+Each crop has 4 growth stages (seedling, sprouting, growing, ready), each a low-poly model in
+`farming.models.ts`.
+
+**Layers.**
+
+| Layer      | Files                                                                      | Job                                                                                                                                                 |
+| ---------- | -------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Data       | `data/crops.ts`, `data/items.ts`                                           | Crops, grow times, yields, seed return, the can's capacity; seeds and produce as items                                                              |
+| Rules      | `gameplay/farming/{farmland,farming.state,farming.system,farming.save}.ts` | Tilling, planting, watering, growth over moist time, stages, harvest; pure and unit-tested                                                          |
+| Controller | `gameplay/farming/FarmingController.ts`                                    | Finds the plot ahead, picks the contextual action, times it, applies it; holding repeats it, so walking along a row works the whole row             |
+| View       | `gameplay/farming/farming.view.ts`                                         | Soil plots (darker when wet), one InstancedMesh per crop and stage (empty ones aren't drawn), pop animations, the square plot marker                |
+| Wiring     | `game/features/FarmingFeature.ts`                                          | Particles (soil, water, seeds, sparkle), sounds, player animations (hoe, watering can), HUD signals, refill spots                                   |
+| HUD        | `ui/hud/FarmToolbar.tsx`, `ui/hud/ActionButton.tsx`                        | Seed bag (tap → picker of 6 seeds with counts), watering-can button with a water gauge, a plot card (crop, growth %, time left, watered or thirsty) |
+
+**Controls.**
+
+- The **action button** does whatever the plot ahead needs: Till, Plant (the chosen seed),
+  Water or Harvest. Next to water it shows Refill.
+- **Holding** the button while walking slows the player and works every plot along the way.
+- **Tapping a plot** walks there and works it once.
+- The **water button** waters the plot ahead, even when the action button would plant.
+- `Game` gives the action button to farming when a plot is ahead (or a tapped plot is pending),
+  otherwise to gathering.
+
+**Saving.** Save version 2 adds the farm (every tilled plot: moisture, crop, growth, harvests,
+plus the can's water) and the chosen seed. Version 1 saves migrate: they keep everything and
+receive the farming kit.

@@ -1,5 +1,4 @@
 import { type BufferGeometry, Group, Mesh } from 'three';
-import { createRng } from '../../core/rng';
 import type { WorldMaterials } from '../../render/materials';
 import {
   BRIDGE,
@@ -9,23 +8,21 @@ import {
   FARM_GATE,
   HAY_BALES,
   LANTERNS,
+  RAIN_BARREL,
   ROWBOAT,
   SCARECROW,
   SIGNPOST,
   VILLAGE_HOUSES,
   WELL,
 } from '../layout/valley';
-import type { Instance } from '../scatter';
 import type { Heightfield } from '../terrain/heightfield';
-import { instanced } from '../vegetation/instancing';
-import { cabbageGeometry, wheatGeometry } from '../vegetation/models';
 import { buildHouse } from './house';
 import {
   buildDeck,
   buildFence,
-  buildFurrows,
   buildHayBale,
   buildLantern,
+  buildRainBarrel,
   buildRowboat,
   buildScarecrow,
   buildSignpost,
@@ -40,8 +37,6 @@ export interface PropsHandle {
   readonly rowboat: Mesh;
   dispose(): void;
 }
-
-const FARM_ROW_STEP = 1.4;
 
 /**
  * All handmade structures in the valley. Static solid geometry is merged into very few meshes
@@ -76,6 +71,7 @@ export function createProps(hf: Heightfield, materials: WorldMaterials): PropsHa
   }
   solid.push(buildSignpost(SIGNPOST.x, ground(SIGNPOST.x, SIGNPOST.z), SIGNPOST.z));
   for (const b of HAY_BALES) solid.push(buildHayBale(b.x, ground(b.x, b.z), b.z, b.rot));
+  solid.push(buildRainBarrel(RAIN_BARREL.x, ground(RAIN_BARREL.x, RAIN_BARREL.z), RAIN_BARREL.z));
   solid.push(buildScarecrow(SCARECROW.x, ground(SCARECROW.x, SCARECROW.z), SCARECROW.z));
 
   // Farm: fence (gate gap facing the cottage) + furrows.
@@ -94,8 +90,8 @@ export function createProps(hf: Heightfield, materials: WorldMaterials): PropsHa
       fp(FARM.x - hw, gateBottom),
     ]),
   );
-  const farmY = ground(FARM.x, FARM.z);
-  solid.push(buildFurrows(FARM.x, FARM.z, FARM.width, FARM.depth, farmY, FARM_ROW_STEP));
+  // The field inside the fence is farmland: plots, soil and crops are drawn by the farming
+  // view (gameplay/farming), not here.
 
   const solidGeo = mergeGeometries(solid, false);
   const glowGeo = mergeGeometries(glow, false);
@@ -120,33 +116,6 @@ export function createProps(hf: Heightfield, materials: WorldMaterials): PropsHa
   rowboat.castShadow = true;
   group.add(rowboat);
 
-  // Decorative crops in the first rows (real farming arrives with the farming phase).
-  const rng = createRng(808);
-  const wheat: Instance[] = [];
-  const cabbages: Instance[] = [];
-  for (let r = 0; r < 6; r++) {
-    if (r === 3) continue;
-    const z = FARM.z - hd + 1 + r * FARM_ROW_STEP;
-    for (let x = FARM.x - hw + 1.4; x <= FARM.x + hw - 1.4; x += r < 3 ? 0.62 : 1.05) {
-      const it = {
-        x: x + (rng() - 0.5) * 0.1,
-        z,
-        y: farmY + 0.16,
-        scale: 0.8 + rng() * 0.35,
-        rotY: rng() * 6.28,
-        variant: 0,
-        rank: rng(),
-      };
-      (r < 3 ? wheat : cabbages).push(it);
-    }
-  }
-  const wheatGeo = wheatGeometry();
-  const cabbageGeo = cabbageGeometry();
-  group.add(instanced(wheatGeo, materials.grass, wheat, { name: 'wheat' }));
-  group.add(
-    instanced(cabbageGeo, materials.flat, cabbages, { castShadow: true, name: 'cabbages' }),
-  );
-
   return {
     group,
     chimney: cottage.chimney ?? [COTTAGE.x, 6, COTTAGE.z],
@@ -155,8 +124,6 @@ export function createProps(hf: Heightfield, materials: WorldMaterials): PropsHa
       solidGeo.dispose();
       glowGeo.dispose();
       boatGeo.dispose();
-      wheatGeo.dispose();
-      cabbageGeo.dispose();
     },
   };
 }

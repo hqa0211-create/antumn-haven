@@ -8,6 +8,7 @@ import {
   HAY_BALES,
   LANTERNS,
   MAX_WALK_HEIGHT,
+  RAIN_BARREL,
   SCARECROW,
   SIGNPOST,
   VILLAGE_HOUSES,
@@ -61,6 +62,7 @@ export function buildCollision(hf: Heightfield, scatter: ValleyScatter): Collisi
   for (const l of LANTERNS) world.addCircle(l.x, l.z, 0.22);
   world.addCircle(SIGNPOST.x, SIGNPOST.z, 0.22);
   world.addCircle(SCARECROW.x, SCARECROW.z, 0.3);
+  world.addCircle(RAIN_BARREL.x, RAIN_BARREL.z, 0.5);
   for (const b of HAY_BALES) world.addCircle(b.x, b.z, 0.75);
 
   world.addWalkSurface(BRIDGE);

@@ -564,6 +564,187 @@
   color: var(--c-ink);
 }
 
+/* Farm: seed bag + watering can beside the action button, and the plot card above it. */
+.farm-tools {
+  position: absolute;
+  right: calc(28px + 96px + 20px + var(--safe-right));
+  bottom: calc(34px + var(--safe-bottom));
+  display: flex;
+  flex-direction: column-reverse;
+  align-items: center;
+  gap: 12px;
+}
+.farm-btn {
+  position: relative;
+  width: 64px;
+  height: 64px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  border: 2px solid rgb(245 196 81 / 0.45);
+  background: radial-gradient(circle at 50% 35%, rgb(90 52 30 / 0.82), rgb(43 24 16 / 0.78));
+  box-shadow: 0 4px 12px rgb(0 0 0 / 0.28);
+  cursor: pointer;
+  touch-action: manipulation;
+  -webkit-touch-callout: none;
+  user-select: none;
+  transition: transform 90ms ease;
+}
+.farm-btn:active {
+  transform: scale(0.9);
+}
+.farm-btn--on {
+  border-color: var(--c-gold);
+}
+.farm-btn__badge {
+  position: absolute;
+  right: -4px;
+  bottom: -2px;
+  min-width: 24px;
+  padding: 1px 6px;
+  border-radius: var(--radius-pill);
+  background: var(--c-gold);
+  color: #3b2414;
+  font-size: 0.8rem;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+}
+.farm-btn__badge--empty {
+  background: var(--c-danger);
+  color: var(--c-ink);
+}
+.farm-btn__gauge {
+  position: absolute;
+  right: -2px;
+  top: 12px;
+  bottom: 12px;
+  width: 7px;
+  border-radius: 4px;
+  background: rgb(255 244 226 / 0.2);
+  display: flex;
+  align-items: flex-end;
+  overflow: hidden;
+}
+.farm-btn__gauge i {
+  width: 100%;
+  border-radius: 4px;
+  background: #7ac7ea;
+  transition: height 200ms;
+}
+.seed-picker {
+  position: absolute;
+  right: -8px;
+  bottom: calc(100% + 12px);
+  display: grid;
+  grid-template-columns: repeat(3, 76px);
+  gap: 8px;
+  padding: 10px;
+  border-radius: var(--radius-m, 16px);
+  background: rgb(43 24 16 / 0.9);
+  border: 1px solid rgb(245 196 81 / 0.35);
+  box-shadow: 0 8px 24px rgb(0 0 0 / 0.35);
+  animation: notice-in-plain 160ms ease-out both;
+}
+@keyframes notice-in-plain {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+}
+.seed-picker__opt {
+  position: relative;
+  min-height: 76px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  border-radius: var(--radius-s);
+  border: 2px solid transparent;
+  background: rgb(255 244 226 / 0.08);
+  color: var(--c-ink);
+  cursor: pointer;
+  touch-action: manipulation;
+}
+.seed-picker__opt--on {
+  border-color: var(--c-gold);
+  background: rgb(245 196 81 / 0.18);
+}
+.seed-picker__opt--empty .item-icon {
+  opacity: 0.4;
+}
+.seed-picker__qty {
+  position: absolute;
+  top: 4px;
+  right: 6px;
+  font-size: 0.8rem;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+}
+.seed-picker__name {
+  font-size: 0.72rem;
+  font-weight: 700;
+}
+
+.plot-chip {
+  position: absolute;
+  right: calc(20px + var(--safe-right));
+  bottom: calc(178px + var(--safe-bottom));
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  max-width: 300px;
+  padding: 7px 12px;
+  border-radius: var(--radius-s);
+  background: rgb(43 24 16 / 0.72);
+  border: 1px solid rgb(245 196 81 / 0.25);
+  color: var(--c-ink);
+  pointer-events: none;
+}
+.plot-chip > span:first-of-type,
+.plot-chip > .item-icon + span {
+  display: flex;
+  flex-direction: column;
+  line-height: 1.2;
+}
+.plot-chip b {
+  font-size: 0.92rem;
+}
+.plot-chip small {
+  font-size: 0.78rem;
+  opacity: 0.85;
+}
+.plot-chip--ready {
+  border-color: var(--c-gold);
+  background: rgb(90 60 20 / 0.8);
+}
+.plot-chip--dry small {
+  color: #ffc59a;
+  opacity: 1;
+}
+.plot-chip__bar {
+  width: 46px;
+  height: 6px;
+  border-radius: 3px;
+  background: rgb(255 244 226 / 0.2);
+  overflow: hidden;
+}
+.plot-chip__bar i {
+  display: block;
+  height: 100%;
+  background: #8fcf5a;
+}
+.plot-chip__drop {
+  width: 12px;
+  height: 15px;
+  border-radius: 50% 50% 50% 50% / 60% 60% 40% 40%;
+  background: rgb(255 244 226 / 0.2);
+  clip-path: polygon(50% 0, 100% 60%, 85% 95%, 15% 95%, 0 60%);
+}
+.plot-chip__drop--on {
+  background: #7ac7ea;
+}
+
 /* Phones: tighter HUD. */
 @media (max-height: 500px) {
   .action {
@@ -587,11 +768,41 @@
   .notice {
     bottom: calc(100px + var(--safe-bottom));
   }
+  .farm-tools {
+    right: calc(18px + 78px + 14px + var(--safe-right));
+    bottom: calc(18px + var(--safe-bottom));
+    gap: 8px;
+  }
+  .farm-btn {
+    width: 54px;
+    height: 54px;
+  }
+  .seed-picker {
+    grid-template-columns: repeat(6, 60px);
+    gap: 6px;
+    padding: 8px;
+  }
+  .seed-picker__opt {
+    min-height: 62px;
+  }
+  .plot-chip {
+    right: calc(14px + var(--safe-right));
+    bottom: calc(138px + var(--safe-bottom));
+    padding: 5px 10px;
+  }
   .zone-banner {
     padding: 6px 16px;
   }
   .controls-hint {
     gap: 2px 12px;
     padding: 6px 12px;
+    /* Clear of the farm buttons beside the action button. */
+    left: calc(50% - 40px);
+    width: min(60vw, 760px);
   }
+}
+
+/* The seed picker covers the plot card's spot: hide the card while picking. */
+.hud:has(.seed-picker) .plot-chip {
+  display: none;
 }

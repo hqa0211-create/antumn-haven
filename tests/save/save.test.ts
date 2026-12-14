@@ -12,6 +12,8 @@ const sample = (wood: number): SaveData => ({
   player: { x: 3, z: 4, yaw: 1 },
   inventory: [{ item: 'wood', qty: wood }, null],
   gathering: [['t1_1', 0, 5]],
+  farm: null,
+  selectedSeed: null,
 });
 
 describe('save schema', () => {
@@ -26,13 +28,38 @@ describe('save schema', () => {
   });
 
   it('fills in missing fields safely', () => {
-    const r = migrateSave({ version: 1, playTime: -4 });
+    const r = migrateSave({ version: SAVE_VERSION, playTime: -4 });
     expect(r.kind).toBe('ok');
     if (r.kind === 'ok') {
       expect(r.data.playTime).toBe(0);
       expect(r.data.inventory).toEqual([]);
       expect(Number.isNaN(r.data.player.x)).toBe(true);
     }
+  });
+});
+
+describe('save migrations', () => {
+  it('v1 saves gain the farming kit and keep their progress', () => {
+    const v1 = {
+      version: 1,
+      savedAt: 5,
+      playTime: 99,
+      player: { x: 1, z: 2, yaw: 0 },
+      inventory: [{ item: 'axe', qty: 1 }, null, { item: 'wood', qty: 7 }],
+      gathering: [['t1_1', 0, 5]],
+    };
+    const r = migrateSave(v1);
+    expect(r.kind).toBe('ok');
+    if (r.kind !== 'ok') return;
+    expect(r.data.version).toBe(SAVE_VERSION);
+    expect(r.data.playTime).toBe(99);
+    expect(r.data.gathering).toEqual(v1.gathering);
+    expect(r.data.farm).toBeNull();
+    const items = r.data.inventory.filter(Boolean).map((s) => s!.item);
+    expect(items).toEqual(
+      expect.arrayContaining(['axe', 'wood', 'hoe', 'wateringCan', 'carrotSeeds']),
+    );
+    expect(r.data.inventory[2]).toEqual({ item: 'wood', qty: 7 });
   });
 });
 

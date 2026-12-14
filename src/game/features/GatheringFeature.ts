@@ -90,7 +90,6 @@ export class GatheringFeature {
   readonly view: GatheringView;
   readonly particles: Particles;
   private readonly nodes: GatherNode[];
-  private actionHeld = false;
   private pickupId = 0;
   private noticeTimer: ReturnType<typeof setTimeout> | undefined;
   private readonly projected = new Vector3();
@@ -138,18 +137,12 @@ export class GatheringFeature {
     return this.controller.revision;
   }
 
-  /** The HUD action button (true while pressed). */
-  setActionHeld(held: boolean): void {
-    if (held && !this.actionHeld) this.controller.press();
-    this.actionHeld = held;
-  }
-
-  step(dt: number, now: number, steering: boolean, keyHeld: boolean): void {
+  step(dt: number, now: number, steering: boolean, held: boolean): void {
     const c = this.controller;
     // A tapped node the player could not reach (blocked path): give up.
     if (c.autoNode && !c.busy && !this.d.player.moveTarget && !c.inReach(c.autoNode))
       c.setAutoNode(null);
-    c.step(dt, now, { held: this.actionHeld || keyHeld, steering });
+    c.step(dt, now, { held, steering });
   }
 
   /** Per display frame: effects, highlight ring, HUD target. */
@@ -245,8 +238,16 @@ export class GatheringFeature {
   }
 
   private showPickups(node: GatherNode, items: readonly { item: ItemId; qty: number }[]): void {
+    this.showPickupsAt(
+      new Vector3(node.x, node.y + (node.kind === 'tree' ? 1.6 : 0.9), node.z),
+      items,
+    );
+  }
+
+  /** "+3 Wood" labels rising from a world position (shared with other features). */
+  showPickupsAt(world: Vector3, items: readonly { item: ItemId; qty: number }[]): void {
     const v = this.d.viewport();
-    this.projected.set(node.x, node.y + (node.kind === 'tree' ? 1.6 : 0.9), node.z);
+    this.projected.copy(world);
     this.projected.project(this.d.camera);
     const x = (this.projected.x * 0.5 + 0.5) * v.width;
     const y = (-this.projected.y * 0.5 + 0.5) * v.height;
@@ -264,13 +265,15 @@ export class GatheringFeature {
     }, 1400);
   }
 
-  private say(text: string): void {
+  /** A short notice above the controls (shared with other features). */
+  say(text: string): void {
     this.notice.value = { id: Date.now(), text };
     clearTimeout(this.noticeTimer);
     this.noticeTimer = setTimeout(() => (this.notice.value = null), 2200);
   }
 
-  private refreshInventory(): void {
+  /** Publishes the inventory to the HUD (call after any change). */
+  refreshInventory(): void {
     this.inventorySlots.value = this.controller.inventory.slots.map((s) => (s ? { ...s } : null));
   }
 

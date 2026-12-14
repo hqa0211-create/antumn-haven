@@ -45,6 +45,7 @@ import { createTerrain } from '../world/terrain/TerrainMesh';
 import { Vegetation } from '../world/vegetation/Vegetation';
 import { createWater, type WaterHandle } from '../world/water/Water';
 import { type ZoneId, zoneAt } from '../world/zones';
+import { FarmingFeature } from './features/FarmingFeature';
 import { GatheringFeature } from './features/GatheringFeature';
 
 export interface GameStats {
@@ -82,6 +83,8 @@ export class Game {
   });
   readonly zone = signal<ZoneId>('farm');
   readonly hasMoved = signal(false);
+  /** Which feature the action button drives right now. */
+  readonly actionFocus = signal<'gather' | 'farm'>('gather');
 
   private renderer!: WebGLRenderer;
   private readonly scene = new Scene();
@@ -105,6 +108,8 @@ export class Game {
   private saveData: SaveData | null = null;
   /** The gathering feature (inventory, resources, tools) — public for the HUD. */
   gathering!: GatheringFeature;
+  /** The farming feature (plots, crops, seeds, watering can) — public for the HUD. */
+  farming!: FarmingFeature;
   private model!: PlayerModel;
   private marker!: Mesh;
   private adaptive!: AdaptiveResolution;
@@ -125,6 +130,7 @@ export class Game {
   private savedRevision = -1;
   private savedAtPlayTime = 0;
   private savingDisabled = false;
+  private actionHeld = false;
 
   private constructor(private readonly opts: GameOptions) {
     this.quality = resolveQuality(opts.quality, opts.device);
@@ -268,7 +274,23 @@ export class Game {
             save: this.saveData,
             viewport: () => ({ width: container.clientWidth, height: container.clientHeight }),
           });
-          this.savedRevision = this.gathering.revision;
+          this.farming = new FarmingFeature({
+            scene: this.scene,
+            materials: this.materials,
+            player: this.player,
+            model: this.model,
+            audio: this.audio,
+            particles: this.gathering.particles,
+            inventory: this.gathering.controller.inventory,
+            save: this.saveData,
+            groundHeight: (x, z) => this.collision.groundHeight(x, z),
+            terrainHeight: (x, z) => this.heightfield.sample(x, z),
+            showPickups: (x, y, z, items) =>
+              this.gathering.showPickupsAt(new Vector3(x, y, z), items),
+            say: (text) => this.gathering.say(text),
+            inventoryChanged: () => this.gathering.refreshInventory(),
+          });
+          this.savedRevision = this.revision;
           this.resize();
           this.resizeObserver = new ResizeObserver(() => this.resize());
           this.resizeObserver.observe(container);
@@ -325,13 +347,39 @@ export class Game {
     const stick = this.input.readMove();
     const steering = stick.magnitude > 0.25;
     const { fx, fz, rx, rz } = this.rig.groundAxes();
-    // Stand still while swinging, unless the player clearly steers away.
-    const k = this.gathering.controller.busy && !steering ? 0 : 1;
+    const gather = this.gathering.controller;
+    const farm = this.farming.controller;
+    // Stand still while swinging, unless the player clearly steers away. Farm work slows the
+    // walk instead, so holding the button while walking along a row works the whole row.
+    const k = gather.busy && !steering ? 0 : farm.busy ? (steering ? 0.45 : 0) : 1;
     this.worldMove.x = (rx * stick.x + fx * stick.y) * k;
     this.worldMove.z = (rz * stick.x + fz * stick.y) * k;
     this.player.step(dt, this.worldMove);
-    this.gathering.step(dt, this.playTime, steering, this.input.actionKeyHeld);
+
+    const focus = this.pickFocus();
+    if (focus !== this.actionFocus.value) this.actionFocus.value = focus;
+    const held = this.actionHeld || this.input.actionKeyHeld;
+    this.gathering.step(dt, this.playTime, steering, held && focus === 'gather' && !farm.busy);
+    this.farming.step(dt, this.playTime, held && focus === 'farm' && !gather.busy);
     this.autosave(dt);
+  }
+
+  /** The action button works whatever is most specific: a tapped target, then what's ahead. */
+  private pickFocus(): 'gather' | 'farm' {
+    const g = this.gathering.controller;
+    const f = this.farming.controller;
+    if (f.busy) return 'farm';
+    if (g.busy) return 'gather';
+    if (f.autoTile !== null) return 'farm';
+    if (g.autoNode) return 'gather';
+    if (f.target) return 'farm';
+    if (g.target) return 'gather';
+    return f.canRefill ? 'farm' : 'gather';
+  }
+
+  /** Both features' change counters (for autosave). */
+  private get revision(): number {
+    return this.gathering.revision + this.farming.revision;
   }
 
   // ---------------------------------------------------------------- saving
@@ -339,7 +387,7 @@ export class Game {
   /** Saves 1.5 s after progress, and every 20 s if the player has moved or played on. */
   private autosave(dt: number): void {
     this.saveTimer += dt;
-    const changed = this.gathering.revision !== this.savedRevision;
+    const changed = this.revision !== this.savedRevision;
     if ((changed && this.saveTimer > 1.5) || this.saveTimer > 20) {
       if (changed || this.playTime - this.savedAtPlayTime > 19) void this.save();
       this.saveTimer = 0;
@@ -353,13 +401,14 @@ export class Game {
       playTime: this.playTime,
       player: { x: this.player.x, z: this.player.z, yaw: this.player.yaw },
       ...this.gathering.serialize(),
+      ...this.farming.serialize(),
     };
   }
 
   /** Writes the game to storage now. */
   save(): Promise<void> {
-    if (this.savingDisabled || !this.gathering) return Promise.resolve();
-    this.savedRevision = this.gathering.revision;
+    if (this.savingDisabled || !this.gathering || !this.farming) return Promise.resolve();
+    this.savedRevision = this.revision;
     this.savedAtPlayTime = this.playTime;
     this.saveTimer = 0;
     return this.saves.save(this.snapshot());
@@ -375,9 +424,19 @@ export class Game {
     this.audio?.setEnabled(on);
   }
 
-  /** The HUD's action button. */
+  /** The HUD's action button (true while pressed). A press acts once; holding repeats. */
   setActionHeld(held: boolean): void {
-    this.gathering?.setActionHeld(held);
+    if (!this.gathering || !this.farming) return;
+    if (held && !this.actionHeld) {
+      if (this.pickFocus() === 'farm') this.farming.press();
+      else this.gathering.controller.press();
+    }
+    this.actionHeld = held;
+  }
+
+  /** The HUD's water button: water the plot ahead. */
+  pressWater(): void {
+    this.farming?.pressWater();
   }
 
   // ---------------------------------------------------------------- rendering
@@ -409,6 +468,7 @@ export class Game {
     this.env.follow(this.focus, this.camera.position);
     this.vegetation.update(this.camera.position, this.focus);
     this.gathering.update(dt);
+    this.farming.update(dt, this.playTime);
     this.leaves.update(this.focus);
     this.smoke.update(this.time);
     this.props.rowboat.position.y = -0.12 + Math.sin(this.time * 1.3) * 0.04;
@@ -465,9 +525,20 @@ export class Game {
     const hit = this.groundHit(origin, direction);
     // Tapping a tree, rock, branch or berry bush walks there and works it.
     const groundT = hit ? hit.distanceTo(origin) : null;
-    if (this.gathering.handleTap(origin, direction, groundT)) return;
+    if (this.gathering.handleTap(origin, direction, groundT)) {
+      this.farming.controller.setAutoTile(null);
+      return;
+    }
+    // Tapping a plot on the farm walks there and works it (till, plant, water or harvest).
+    if (hit && Math.hypot(hit.x - this.player.x, hit.z - this.player.z) < 30) {
+      if (this.farming.handleTap(hit.x, hit.z)) {
+        this.gathering.controller.setAutoNode(null);
+        return;
+      }
+    }
     if (hit) {
       this.gathering.controller.setAutoNode(null);
+      this.farming.controller.setAutoTile(null);
       this.player.moveTo(hit.x, hit.z);
     }
   }
@@ -560,6 +631,7 @@ export class Game {
       collision: this.collision,
       renderer: this.renderer,
       gathering: this.gathering,
+      farming: this.farming,
       scene: this.scene,
       camera: this.camera,
       model: this.model,
@@ -582,10 +654,11 @@ export class Game {
   dispose(): void {
     if (this.disposed) return;
     this.disposed = true;
-    if (this.gathering && this.saves) void this.save();
+    if (this.gathering && this.farming && this.saves) void this.save();
     this.loop?.stop();
     document.removeEventListener('visibilitychange', this.onVisibility);
     window.removeEventListener('pagehide', this.onPageHide);
+    this.farming?.dispose();
     this.gathering?.dispose();
     this.audio?.dispose();
     this.resizeObserver?.disconnect();

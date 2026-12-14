@@ -20,7 +20,13 @@ export type SfxName =
   | 'deny'
   | 'respawn'
   | 'open'
-  | 'close';
+  | 'close'
+  | 'till'
+  | 'plant'
+  | 'water'
+  | 'harvest'
+  | 'refill'
+  | 'grow';
 
 type Ctx = AudioContext;
 
@@ -188,6 +194,76 @@ export class AudioManager {
       case 'respawn':
         this.tone({ dur: 0.45, wave: 'sine', freq: 1568 * v, gain: 0.04, attack: 0.02 });
         this.tone({ at: 0.08, dur: 0.5, wave: 'sine', freq: 2093 * v, gain: 0.03, attack: 0.02 });
+        break;
+      case 'till':
+        this.noiseBurst({ dur: 0.1, type: 'lowpass', freq: 520 * v, gain: 0.55 });
+        this.noiseBurst({
+          at: 0.02,
+          dur: 0.18,
+          type: 'bandpass',
+          freq: 700 * v,
+          q: 0.8,
+          gain: 0.22,
+        });
+        this.tone({ dur: 0.1, wave: 'triangle', freq: 150 * v, freqEnd: 80, gain: 0.25 });
+        break;
+      case 'plant':
+        this.noiseBurst({ dur: 0.06, type: 'lowpass', freq: 900 * v, gain: 0.22 });
+        this.tone({
+          at: 0.05,
+          dur: 0.12,
+          wave: 'sine',
+          freq: 660 * v,
+          freqEnd: 990 * v,
+          gain: 0.08,
+        });
+        break;
+      case 'water':
+        this.noiseBurst({
+          dur: 0.5,
+          type: 'bandpass',
+          freq: 1700 * v,
+          freqEnd: 950 * v,
+          q: 1.6,
+          gain: 0.16,
+          attack: 0.06,
+        });
+        this.noiseBurst({
+          at: 0.08,
+          dur: 0.4,
+          type: 'highpass',
+          freq: 3500,
+          gain: 0.05,
+          attack: 0.05,
+        });
+        for (let i = 0; i < 3; i++)
+          this.tone({
+            at: 0.1 + i * 0.11,
+            dur: 0.06,
+            wave: 'sine',
+            freq: (900 + Math.random() * 600) * v,
+            freqEnd: 1600 * v,
+            gain: 0.04,
+          });
+        break;
+      case 'harvest':
+        this.noiseBurst({ dur: 0.07, type: 'bandpass', freq: 1300 * v, q: 1.2, gain: 0.25 });
+        this.tone({ dur: 0.1, wave: 'sine', freq: 330 * v, freqEnd: 620 * v, gain: 0.2 });
+        break;
+      case 'refill':
+        for (let i = 0; i < 6; i++)
+          this.tone({
+            at: i * 0.09,
+            dur: 0.08,
+            wave: 'sine',
+            freq: (380 + i * 70) * v,
+            freqEnd: (520 + i * 80) * v,
+            gain: 0.07,
+          });
+        this.noiseBurst({ dur: 0.6, type: 'lowpass', freq: 900, gain: 0.1, attack: 0.1 });
+        break;
+      case 'grow':
+        this.tone({ dur: 0.18, wave: 'sine', freq: 1046 * v, gain: 0.025, attack: 0.01 });
         break;
       case 'open':
         this.tone({ dur: 0.08, wave: 'triangle', freq: 660, freqEnd: 880, gain: 0.07 });

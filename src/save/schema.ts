@@ -1,3 +1,5 @@
+import { FARM_STARTER_ITEMS, ITEMS } from '../data/items';
+import type { FarmSave } from '../gameplay/farming/farming.save';
 import type { GatheringSave } from '../gameplay/gathering/gathering.save';
 import type { InventorySave } from '../gameplay/inventory/inventory.save';
 
@@ -6,7 +8,7 @@ import type { InventorySave } from '../gameplay/inventory/inventory.save';
  * previous version, so old saves on players' devices always load.
  */
 
-export const SAVE_VERSION = 1;
+export const SAVE_VERSION = 2;
 
 export interface SaveData {
   readonly version: typeof SAVE_VERSION;
@@ -17,12 +19,27 @@ export interface SaveData {
   readonly player: { readonly x: number; readonly z: number; readonly yaw: number };
   readonly inventory: InventorySave;
   readonly gathering: GatheringSave;
+  /** Null = the farm has never been set up (a fresh starter farm is created). */
+  readonly farm: FarmSave | null;
+  readonly selectedSeed: string | null;
 }
 
 type Migration = (old: Record<string, unknown>) => Record<string, unknown>;
 
 /** MIGRATIONS[n] upgrades a version-n save to version n+1. */
-const MIGRATIONS: Readonly<Record<number, Migration>> = {};
+const MIGRATIONS: Readonly<Record<number, Migration>> = {
+  // v1 → v2 (farming): hand existing players the farming kit; their farm starts fresh.
+  1: (old) => {
+    const inventory = Array.isArray(old.inventory) ? [...(old.inventory as unknown[])] : [];
+    while (inventory.length < 24) inventory.push(null);
+    for (const { item, qty } of FARM_STARTER_ITEMS()) {
+      const free = inventory.indexOf(null);
+      if (free < 0) break;
+      inventory[free] = { item, qty: Math.min(qty, ITEMS[item].stack) };
+    }
+    return { ...old, version: 2, inventory, farm: null, selectedSeed: null };
+  },
+};
 
 export type LoadResult =
   | { readonly kind: 'ok'; readonly data: SaveData }
@@ -58,6 +75,8 @@ export function migrateSave(raw: unknown): LoadResult {
       player: { x: num(p.x, NaN), z: num(p.z, NaN), yaw: num(p.yaw, 0) },
       inventory: Array.isArray(data.inventory) ? (data.inventory as InventorySave) : [],
       gathering: Array.isArray(data.gathering) ? (data.gathering as GatheringSave) : [],
+      farm: data.farm && typeof data.farm === 'object' ? (data.farm as FarmSave) : null,
+      selectedSeed: typeof data.selectedSeed === 'string' ? data.selectedSeed : null,
     },
   };
 }

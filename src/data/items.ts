@@ -3,9 +3,22 @@
  * (`ui/components/ItemIcon.tsx`) and 3D models in the view layer, both keyed by `ItemId`.
  */
 
-export type ItemId = 'wood' | 'stone' | 'branch' | 'berries' | 'axe' | 'pickaxe';
-export type ItemCategory = 'resource' | 'food' | 'tool';
-export type ToolId = Extract<ItemId, 'axe' | 'pickaxe'>;
+export type CropId = 'carrot' | 'potato' | 'pumpkin' | 'wheat' | 'strawberry' | 'corn';
+export type SeedId = `${CropId}Seeds`;
+
+export type ItemId =
+  | 'wood'
+  | 'stone'
+  | 'branch'
+  | 'berries'
+  | 'axe'
+  | 'pickaxe'
+  | 'hoe'
+  | 'wateringCan'
+  | CropId
+  | SeedId;
+export type ItemCategory = 'resource' | 'food' | 'tool' | 'seed' | 'crop';
+export type ToolId = Extract<ItemId, 'axe' | 'pickaxe' | 'hoe' | 'wateringCan'>;
 
 export interface ItemDef {
   readonly id: ItemId;
@@ -59,7 +72,51 @@ export const ITEMS: Readonly<Record<ItemId, ItemDef>> = {
     stack: 1,
     description: 'Breaks boulders into stone.',
   },
+  hoe: {
+    id: 'hoe',
+    name: 'Hoe',
+    category: 'tool',
+    stack: 1,
+    description: 'Tills the farm field into soft soil, ready for seeds.',
+  },
+  wateringCan: {
+    id: 'wateringCan',
+    name: 'Watering Can',
+    category: 'tool',
+    stack: 1,
+    description: 'Waters crops so they grow. Refill it at the well, the lake or the river.',
+  },
+  ...cropItems('carrot', 'Carrot', 'Crunchy and sweet.', 'Plant in tilled soil. Ready quickly.'),
+  ...cropItems('potato', 'Potato', 'Earthy and filling.', 'Seed potatoes for tilled soil.'),
+  ...cropItems(
+    'pumpkin',
+    'Pumpkin',
+    'The pride of every autumn farm.',
+    'Slow-growing, worth the wait.',
+  ),
+  ...cropItems('wheat', 'Wheat', 'Golden sheaves for flour and feed.', 'Sow in tilled soil.'),
+  ...cropItems(
+    'strawberry',
+    'Strawberries',
+    'Bright red and juicy.',
+    'Keeps fruiting after each harvest.',
+  ),
+  ...cropItems('corn', 'Corn', 'Tall stalks with sunny cobs.', 'Grows tall; give it time.'),
 };
+
+function cropItems(
+  crop: CropId,
+  name: string,
+  produceText: string,
+  seedText: string,
+): Record<CropId | SeedId, ItemDef> {
+  const seed: SeedId = `${crop}Seeds`;
+  const seedName = crop === 'potato' ? 'Seed Potatoes' : `${name.replace(/ies$/, 'y')} Seeds`;
+  return {
+    [crop]: { id: crop, name, category: 'crop', stack: 99, description: produceText },
+    [seed]: { id: seed, name: seedName, category: 'seed', stack: 99, description: seedText },
+  } as Record<CropId | SeedId, ItemDef>;
+}
 
 export const ITEM_IDS = Object.keys(ITEMS) as ItemId[];
 
@@ -70,4 +127,19 @@ export const isItemId = (v: unknown): v is ItemId =>
 export const STARTING_ITEMS: readonly { item: ItemId; qty: number }[] = [
   { item: 'axe', qty: 1 },
   { item: 'pickaxe', qty: 1 },
+  ...FARM_STARTER_ITEMS(),
 ];
+
+/** The farming kit (also given to players whose save predates farming). */
+export function FARM_STARTER_ITEMS(): { item: ItemId; qty: number }[] {
+  return [
+    { item: 'hoe', qty: 1 },
+    { item: 'wateringCan', qty: 1 },
+    { item: 'carrotSeeds', qty: 10 },
+    { item: 'wheatSeeds', qty: 10 },
+    { item: 'potatoSeeds', qty: 6 },
+    { item: 'strawberrySeeds', qty: 5 },
+    { item: 'cornSeeds', qty: 5 },
+    { item: 'pumpkinSeeds', qty: 4 },
+  ];
+}

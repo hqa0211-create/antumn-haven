@@ -3,7 +3,11 @@ import type { Settings } from '../../app/settings';
 import type { Game } from '../../game/Game';
 import { QUALITY_LEVELS, QUALITY_PRESETS, type QualitySetting } from '../../render/quality';
 import { ZONE_NAMES } from '../../world/zones';
-import { ActionButton } from './ActionButton';
+import type { NodeKind } from '../../data/gathering';
+import type { ItemId } from '../../data/items';
+import { countItem } from '../../gameplay/inventory/inventory.system';
+import { ActionButton, type ActionView } from './ActionButton';
+import { FarmToolbar, PlotChip } from './FarmToolbar';
 import { InventoryPanel } from './InventoryPanel';
 import { Pickups } from './Pickups';
 import { ResourceStrip } from './ResourceStrip';
@@ -21,6 +25,13 @@ const QUALITY_OPTIONS: readonly { value: QualitySetting; label: string }[] = [
   ...QUALITY_LEVELS.map((l) => ({ value: l, label: QUALITY_PRESETS[l].label })),
 ];
 
+const GATHER_ICON: Record<NodeKind, ItemId> = {
+  tree: 'axe',
+  rock: 'pickaxe',
+  branch: 'branch',
+  berryBush: 'berries',
+};
+
 /** In-game overlay: area name, controls hint, settings, performance stats. */
 export function Hud({ game, settings, onSettingsChange, onExit, onNewGame }: HudProps) {
   const zone = game.zone.value;
@@ -28,6 +39,26 @@ export function Hud({ game, settings, onSettingsChange, onExit, onNewGame }: Hud
   const hasMoved = game.hasMoved.value;
   const g = game.gathering;
   const slots = g.inventorySlots.value;
+  const f = game.farming;
+  const focus = game.actionFocus.value;
+  const farmAction = f.action.value;
+  const gatherTarget = g.target.value;
+  const action: ActionView | null =
+    focus === 'farm'
+      ? farmAction && { icon: farmAction.icon, verb: farmAction.verb, ready: farmAction.ready }
+      : gatherTarget && {
+          icon: GATHER_ICON[gatherTarget.kind],
+          verb: gatherTarget.verb,
+          ready: gatherTarget.ready,
+          pips: { value: gatherTarget.hp, max: gatherTarget.maxHp },
+        };
+  const nearFarm = f.nearFarm.value;
+  const plot = f.plot.value;
+  const water = f.water.value;
+  const selectedSeed = f.selectedSeed.value;
+  // `slots` changes whenever the bag does, so the counts stay current.
+  const seeds = nearFarm && slots ? f.seedCounts() : null;
+  const hasCan = nearFarm && countItem(g.controller.inventory, 'wateringCan') > 0;
   const [panel, setPanel] = useState<'none' | 'settings' | 'inventory'>('none');
   const [confirmReset, setConfirmReset] = useState(false);
   const open = panel === 'settings';
@@ -91,10 +122,24 @@ export function Hud({ game, settings, onSettingsChange, onExit, onNewGame }: Hud
           <span>
             <b>Action button</b> chop · mine · pick up (or tap a tree or rock)
           </span>
+          <span>
+            <b>On the farm</b> till · plant · water · harvest (hold to work a whole row)
+          </span>
         </div>
       )}
 
-      <ActionButton target={g.target.value} onHold={(h) => game.setActionHeld(h)} />
+      {nearFarm && plot && focus === 'farm' && <PlotChip plot={plot} />}
+      {seeds && (
+        <FarmToolbar
+          selected={selectedSeed}
+          seeds={seeds}
+          water={water}
+          hasCan={hasCan}
+          onSelect={(c) => f.selectSeed(c)}
+          onWater={() => game.pressWater()}
+        />
+      )}
+      <ActionButton action={action} onHold={(h) => game.setActionHeld(h)} />
       <Pickups pickups={g.pickups.value} notice={g.notice.value} />
 
       {panel === 'inventory' && <InventoryPanel slots={slots} onClose={() => setPanel('none')} />}

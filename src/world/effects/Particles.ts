@@ -16,7 +16,17 @@ import {
  * as one InstancedMesh, so a burst costs one draw call.
  */
 
-export type BurstKind = 'chips' | 'leaves' | 'grit' | 'dust' | 'berries' | 'sparkle' | 'twigs';
+export type BurstKind =
+  | 'chips'
+  | 'leaves'
+  | 'grit'
+  | 'dust'
+  | 'berries'
+  | 'sparkle'
+  | 'twigs'
+  | 'soil'
+  | 'water'
+  | 'seeds';
 
 interface Style {
   readonly size: readonly [number, number, number];
@@ -96,6 +106,39 @@ const STYLES: Readonly<Record<BurstKind, Style>> = {
     drag: 1.5,
     life: [0.5, 0.9],
     spin: 9,
+    flutter: 0,
+  },
+  soil: {
+    size: [0.09, 0.07, 0.09],
+    colors: [0x6b4426, 0x7b5030, 0x5a3820, 0x8a6040],
+    speed: [0.6, 1.8],
+    up: [1.6, 2.8],
+    gravity: 12,
+    drag: 0.5,
+    life: [0.5, 0.9],
+    spin: 9,
+    flutter: 0,
+  },
+  water: {
+    size: [0.045, 0.07, 0.045],
+    colors: [0x9fd4ef, 0xc8ecfa, 0x6fb7e0],
+    speed: [0.2, 0.7],
+    up: [-0.6, 0.4],
+    gravity: 9,
+    drag: 0.4,
+    life: [0.35, 0.6],
+    spin: 0,
+    flutter: 0,
+  },
+  seeds: {
+    size: [0.04, 0.03, 0.05],
+    colors: [0xe8d3ae, 0xc9a682, 0xf0e2c4],
+    speed: [0.2, 0.6],
+    up: [0.6, 1.2],
+    gravity: 9,
+    drag: 0.6,
+    life: [0.4, 0.7],
+    spin: 8,
     flutter: 0,
   },
   twigs: {

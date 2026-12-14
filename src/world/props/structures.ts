@@ -160,6 +160,23 @@ export function buildWell(
   return { solid: place(solid, x, y, z), dark: place(dark, x, y, z) };
 }
 
+/** A wooden rain barrel with iron hoops, full to the brim. */
+export function buildRainBarrel(x: number, y: number, z: number): BufferGeometry {
+  return place(
+    mergeParts([
+      part(new CylinderGeometry(0.42, 0.36, 0.95, 12), 0x9a6a3c, { pos: [0, 0.48, 0] }),
+      part(new CylinderGeometry(0.44, 0.44, 0.07, 12), 0x4a4440, { pos: [0, 0.2, 0] }),
+      part(new CylinderGeometry(0.45, 0.45, 0.07, 12), 0x4a4440, { pos: [0, 0.78, 0] }),
+      part(new CylinderGeometry(0.38, 0.38, 0.03, 12), 0x3f6f86, { pos: [0, 0.92, 0] }),
+      part(new BoxGeometry(0.22, 0.05, 0.12), DARK_WOOD, { pos: [0.4, 0.3, 0] }),
+      part(new BoxGeometry(0.9, 0.08, 0.9), 0x7a5236, { pos: [0, 0.03, 0] }),
+    ]),
+    x,
+    y,
+    z,
+  );
+}
+
 export function buildLantern(
   x: number,
   y: number,
@@ -240,26 +257,4 @@ export function buildScarecrow(x: number, y: number, z: number): BufferGeometry 
     z,
     0.3,
   );
-}
-
-/** Tilled soil ridges for the farm field (rows run east–west). */
-export function buildFurrows(
-  cx: number,
-  cz: number,
-  width: number,
-  depth: number,
-  y: number,
-  rowStep: number,
-): BufferGeometry {
-  const parts: BufferGeometry[] = [];
-  const rows = Math.floor((depth - 1) / rowStep);
-  for (let r = 0; r < rows; r++) {
-    const z = cz - depth / 2 + 1 + r * rowStep;
-    parts.push(
-      part(new BoxGeometry(width - 1.6, 0.2, 0.62), r % 2 ? 0x5a3722 : 0x62402a, {
-        pos: [cx, y + 0.06, z],
-      }),
-    );
-  }
-  return mergeParts(parts);
 }

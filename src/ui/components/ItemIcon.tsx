@@ -1,4 +1,4 @@
-import type { ItemId } from '../../data/items';
+import type { CropId, ItemId } from '../../data/items';
 
 /**
  * Item icons as small inline SVGs (consistent on every device, unlike emoji). Placeholder art
@@ -19,7 +19,119 @@ export function ItemIcon({ item, size = 32 }: { item: ItemId; size?: number }) {
   );
 }
 
+const CROP_ICONS: Record<CropId, preact.JSX.Element> = {
+  carrot: (
+    <g>
+      <path d="M8 26 L19 11 Q23 9 24 13 Z" fill="#ee7a25" />
+      <path d="M11 22 l3 1 M14 18 l3 1.2 M17 14.5 l2.5 1" stroke="#c45a17" stroke-width="1" />
+      <path d="M21 12 q-1 -7 2 -9 q1 5 -1 9 z" fill="#5f9a3a" />
+      <path d="M22 12 q4 -6 8 -6 q-2 5 -7 7 z" fill="#78b347" />
+      <path d="M21 12 q-6 -4 -6 -8 q5 1 7 7 z" fill="#4f8a32" />
+    </g>
+  ),
+  potato: (
+    <g>
+      <path d="M5 18 Q5 9 15 9 Q27 8 28 16 Q28 25 17 25 Q5 26 5 18 Z" fill="#c49a5e" />
+      <path d="M8 13 Q12 10 18 10" stroke="#ddb878" stroke-width="2" fill="none" />
+      <circle cx="11" cy="18" r="1" fill="#8a6537" />
+      <circle cx="19" cy="15" r="1" fill="#8a6537" />
+      <circle cx="22" cy="20" r="1" fill="#8a6537" />
+      <circle cx="15" cy="21" r="0.8" fill="#8a6537" />
+    </g>
+  ),
+  pumpkin: (
+    <g>
+      <ellipse cx="16" cy="19" rx="13" ry="9.5" fill="#e0701f" />
+      <ellipse cx="16" cy="19" rx="7.5" ry="9.5" fill="#ef8a2e" />
+      <ellipse cx="16" cy="19" rx="2.6" ry="9.5" fill="#f59a3c" />
+      <path d="M15 10 q0 -5 4 -6 l1 2 q-3 1 -3 4 z" fill="#5e7a2e" />
+      <path d="M18 9 q5 -3 8 0 q-4 2 -8 0 z" fill="#78a347" />
+    </g>
+  ),
+  wheat: (
+    <g fill="#e3b552">
+      <path d="M16 30 L16 8" stroke="#b98c38" stroke-width="1.6" />
+      <path d="M11 30 L13 12" stroke="#b98c38" stroke-width="1.4" />
+      <path d="M21 30 L19 12" stroke="#b98c38" stroke-width="1.4" />
+      <ellipse cx="16" cy="6" rx="2.2" ry="4.4" />
+      <ellipse cx="13" cy="11" rx="2" ry="4" transform="rotate(-10 13 11)" />
+      <ellipse cx="19" cy="11" rx="2" ry="4" transform="rotate(10 19 11)" />
+      <ellipse cx="16" cy="14" rx="1.8" ry="3" fill="#f0c866" />
+      <path d="M8 21 Q16 17 24 21" stroke="#a3452c" stroke-width="2" fill="none" />
+    </g>
+  ),
+  strawberry: (
+    <g>
+      <path d="M6 12 Q16 6 26 12 Q26 22 16 29 Q6 22 6 12 Z" fill="#d8283c" />
+      <path d="M9 13 Q14 10 18 11" stroke="#f0606a" stroke-width="2" fill="none" />
+      <path d="M8 10 l4 -5 l4 4 l4 -4 l4 5 q-8 3 -16 0 z" fill="#5f9a3a" />
+      <g fill="#f8e28a">
+        <circle cx="12" cy="16" r="0.9" />
+        <circle cx="17" cy="15" r="0.9" />
+        <circle cx="21" cy="17" r="0.9" />
+        <circle cx="14" cy="21" r="0.9" />
+        <circle cx="19" cy="21.5" r="0.9" />
+        <circle cx="16.5" cy="25" r="0.9" />
+      </g>
+    </g>
+  ),
+  corn: (
+    <g>
+      <path d="M16 3 Q23 8 22 19 Q21 26 16 28 Q11 26 10 19 Q9 8 16 3 Z" fill="#f2c53d" />
+      <path
+        d="M12 10 H20 M11 14 H21 M11 18 H21 M11.5 22 H20.5 M16 4 V27"
+        stroke="#d9a42a"
+        stroke-width="0.9"
+      />
+      <path d="M16 29 Q6 24 7 10 Q12 18 16 22 Z" fill="#79a845" />
+      <path d="M16 29 Q26 24 25 10 Q20 18 16 22 Z" fill="#5f8f37" />
+    </g>
+  ),
+};
+
+/** A seed packet showing its crop. */
+const seedPacket = (crop: CropId, color: string) => (
+  <g>
+    <path d="M6 5 H26 V28 Q16 30 6 28 Z" fill="#f2e3c2" />
+    <path d="M6 5 H26 V9 H6 Z" fill={color} />
+    <path
+      d="M6 9 l2 -1.5 l2 1.5 l2 -1.5 l2 1.5 l2 -1.5 l2 1.5 l2 -1.5 l2 1.5 l2 -1.5 l2 1.5 l2 -1.5"
+      fill="none"
+      stroke="#f2e3c2"
+      stroke-width="0.8"
+    />
+    <g transform="translate(8.5 10.5) scale(0.48)">{CROP_ICONS[crop]}</g>
+    <circle cx="10" cy="26" r="0.9" fill="#a17a46" />
+    <circle cx="13" cy="25.4" r="0.9" fill="#a17a46" />
+    <circle cx="16" cy="26.2" r="0.9" fill="#a17a46" />
+  </g>
+);
+
 const ICONS: Record<ItemId, preact.JSX.Element> = {
+  ...CROP_ICONS,
+  carrotSeeds: seedPacket('carrot', '#ee7a25'),
+  potatoSeeds: seedPacket('potato', '#a77b45'),
+  pumpkinSeeds: seedPacket('pumpkin', '#d9611c'),
+  wheatSeeds: seedPacket('wheat', '#c9962e'),
+  strawberrySeeds: seedPacket('strawberry', '#c4243a'),
+  cornSeeds: seedPacket('corn', '#5f8f37'),
+  hoe: (
+    <g>
+      <path d="M7 29 L23 5" stroke="#9a6a3e" stroke-width="3" stroke-linecap="round" />
+      <path d="M20 4 L29 7 L27 12 L19 8 Z" fill="#9aa0a8" />
+      <path d="M27 12 L29 7 L30 8 L28.5 12.5 Z" fill="#eef1f4" />
+    </g>
+  ),
+  wateringCan: (
+    <g>
+      <path d="M6 13 H20 V26 Q13 28 6 26 Z" fill="#5f8fa8" />
+      <path d="M6 13 H20 V16 H6 Z" fill="#7aaec6" />
+      <path d="M20 22 L28 11 L30 12 L22 25 Z" fill="#5f8fa8" />
+      <path d="M26.5 9.5 L31 12.5 L29 15 L25 12 Z" fill="#46738c" />
+      <path d="M8 13 Q13 4 18 13" stroke="#46738c" stroke-width="2.2" fill="none" />
+      <path d="M4 17 Q2 20 6 22" stroke="#46738c" stroke-width="2.2" fill="none" />
+    </g>
+  ),
   wood: (
     <g>
       <rect

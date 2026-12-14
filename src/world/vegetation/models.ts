@@ -291,32 +291,3 @@ export function pumpkinGeometry(): BufferGeometry {
     }),
   ]);
 }
-
-/** Golden wheat stalk cluster for the farm rows. */
-export function wheatGeometry(): BufferGeometry {
-  const parts: BufferGeometry[] = [];
-  for (let i = 0; i < 6; i++) {
-    const a = i * 1.05;
-    const x = Math.cos(a) * 0.12;
-    const z = Math.sin(a) * 0.12;
-    const h = 0.7 + (i % 3) * 0.1;
-    parts.push(part(new BoxGeometry(0.025, h, 0.025), 0xc9a24a, { pos: [x, h / 2, z] }));
-    parts.push(
-      part(new OctahedronGeometry(0.06, 0), 0xf0c75e, {
-        pos: [x, h + 0.05, z],
-        scale: [0.7, 2, 0.7],
-      }),
-    );
-  }
-  return mergeParts(parts);
-}
-
-export function cabbageGeometry(): BufferGeometry {
-  const rng = createRng(12);
-  return mergeParts([
-    part(blob(0.26, 1, rng, 0.2), grad(0x5b8a3c, 0xa9cc6a, 0, 0.4), {
-      pos: [0, 0.2, 0],
-      scale: [1, 0.8, 1],
-    }),
-  ]);
-}

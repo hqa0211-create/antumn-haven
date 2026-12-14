@@ -56,10 +56,14 @@ export function createMaterials() {
   const grass = new MeshLambertMaterial({ vertexColors: true });
   addWind(grass, 'ah-grass', { start: 0, strength: 0.22 });
 
+  /** Crops: faceted like the rest of the valley, with a gentle sway. */
+  const crop = new MeshLambertMaterial({ vertexColors: true, flatShading: true });
+  addWind(crop, 'ah-crop', { start: 0.1, strength: 0.045 });
+
   /** Warm window light / lanterns / glowing mushrooms: unlit, so they read at dusk. */
   const glow = new MeshBasicMaterial({ vertexColors: true });
 
-  return { flat, smooth, foliage, grass, glow };
+  return { flat, smooth, foliage, grass, crop, glow };
 }
 
 export type WorldMaterials = ReturnType<typeof createMaterials>;

@@ -50,8 +50,8 @@ type Piece = [
   PartTransform?,
 ];
 
-export type PlayerAction = 'chop' | 'mine' | 'gather';
-export type HeldTool = 'axe' | 'pickaxe';
+export type PlayerAction = 'chop' | 'mine' | 'till' | 'water' | 'gather';
+export type HeldTool = 'axe' | 'pickaxe' | 'hoe' | 'wateringCan';
 
 const easeOut = (t: number): number => 1 - (1 - t) * (1 - t);
 const easeIn = (t: number): number => t * t;
@@ -67,7 +67,12 @@ export class PlayerModel {
   private readonly legR = new Group();
   private readonly pom = new Group();
   private readonly scarfTail = new Group();
-  private readonly tools: Record<HeldTool, Group> = { axe: new Group(), pickaxe: new Group() };
+  private readonly tools: Record<HeldTool, Group> = {
+    axe: new Group(),
+    pickaxe: new Group(),
+    hoe: new Group(),
+    wateringCan: new Group(),
+  };
   private action: { kind: PlayerAction; t: number; duration: number; impact: number } | null = null;
   /** Seconds the tool stays in hand after the last action. */
   private toolTimer = 0;
@@ -279,13 +284,37 @@ export class PlayerModel {
       ],
       [new BoxGeometry(0.07, 0.08, 0.08), 0x5b5f66, { pos: [0, -0.47, 0] }],
     ]);
+    this.add(this.tools.hoe, [
+      [new CylinderGeometry(0.022, 0.026, 0.66, 6), wood, { pos: [0, -0.24, 0] }],
+      [new BoxGeometry(0.05, 0.05, 0.08), 0x5b5f66, { pos: [0, -0.55, -0.03] }],
+      [
+        new BoxGeometry(0.17, 0.025, 0.12),
+        (_x, _y, z) => (z < -0.1 ? 0xe2e6ea : 0x9aa0a8),
+        { pos: [0, -0.57, -0.11], rot: [0.35, 0, 0] },
+      ],
+    ]);
+    // The watering can hangs from its handle and is kept upright (see `update`).
+    const tin = 0x5f8fa8;
+    this.tools.wateringCan.rotation.x = 0;
+    this.add(this.tools.wateringCan, [
+      [new CylinderGeometry(0.085, 0.095, 0.15, 10), tin, { pos: [0, -0.13, 0] }],
+      [new CylinderGeometry(0.088, 0.088, 0.02, 10), 0x4a7690, { pos: [0, -0.06, 0] }],
+      [new BoxGeometry(0.02, 0.07, 0.02), 0x4a7690, { pos: [0, -0.02, -0.06] }],
+      [new BoxGeometry(0.02, 0.07, 0.02), 0x4a7690, { pos: [0, -0.02, 0.06] }],
+      [new BoxGeometry(0.02, 0.02, 0.13), 0x4a7690, { pos: [0, 0.01, 0] }],
+      [
+        new CylinderGeometry(0.014, 0.022, 0.2, 6),
+        tin,
+        { pos: [0, -0.13, 0.15], rot: [1.0, 0, 0] },
+      ],
+      [new ConeGeometry(0.035, 0.05, 8), 0x9ec3d6, { pos: [0, -0.06, 0.235], rot: [-2.1, 0, 0] }],
+    ]);
   }
 
   /** Starts a chop/mine swing or a crouching pick-up. `tool` appears in the hand. */
   playAction(kind: PlayerAction, duration: number, impact: number, tool: HeldTool | null): void {
     this.action = { kind, t: 0, duration, impact };
-    this.tools.axe.visible = tool === 'axe';
-    this.tools.pickaxe.visible = tool === 'pickaxe';
+    for (const [id, g] of Object.entries(this.tools)) g.visible = tool === id;
     this.toolTimer = tool ? 3 : 0;
   }
 
@@ -341,21 +370,35 @@ export class PlayerModel {
 
     this.body.rotation.y = 0;
     this.applyAction(dt);
+    // Keep the watering can hanging upright whatever the arm does (plus any pour tilt).
+    this.tools.wateringCan.rotation.x = -this.armR.rotation.x + this.pour;
     if (!this.action && this.toolTimer > 0) {
       this.toolTimer -= dt;
       if (this.toolTimer <= 0 || w > 0.3) {
-        this.tools.axe.visible = this.tools.pickaxe.visible = false;
+        for (const g of Object.values(this.tools)) g.visible = false;
         this.toolTimer = 0;
       }
     }
   }
 
+  private pour = 0;
+
   private applyAction(dt: number): void {
+    this.pour = 0;
     const a = this.action;
     if (!a) return;
     a.t += dt;
     const u = Math.min(a.t / a.duration, 1);
-    if (a.kind === 'gather') {
+    if (a.kind === 'water') {
+      // Hold the can out in front and tip it.
+      const reach = Math.sin(Math.PI * Math.min(u * 1.15, 1));
+      this.armR.rotation.x = -1.05 * reach;
+      this.armR.rotation.z = 0.12 - 0.15 * reach;
+      this.armL.rotation.x = -0.4 * reach;
+      this.pour = 1.0 * Math.sin(Math.PI * span(u, 0.15, 0.95));
+      this.body.rotation.x += 0.12 * reach;
+      this.head.rotation.x += 0.2 * reach;
+    } else if (a.kind === 'gather') {
       const k = Math.sin(Math.PI * u);
       this.body.position.y -= 0.16 * k;
       this.body.rotation.x += 0.5 * k;
@@ -366,15 +409,17 @@ export class PlayerModel {
     } else {
       const strike = a.impact / a.duration;
       const windEnd = strike * 0.72;
+      // Tilling is a shorter, lighter swing than chopping or mining.
+      const top = a.kind === 'till' ? 2.5 : 3.35;
       let arm: number;
       let lean: number;
       if (u < windEnd) {
         const k = easeOut(span(u, 0, windEnd));
-        arm = -3.35 * k;
+        arm = -top * k;
         lean = -0.14 * k;
       } else if (u < strike) {
         const k = easeIn(span(u, windEnd, strike));
-        arm = -3.35 + (3.35 - 0.75) * k;
+        arm = -top + (top - 0.75) * k;
         lean = -0.14 + 0.44 * k;
       } else {
         const k = span(u, strike + 0.08, 1);

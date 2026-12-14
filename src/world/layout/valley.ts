@@ -223,6 +223,8 @@ export const LANTERNS: readonly Vec2[] = [
 
 export const SIGNPOST: Vec2 = { x: 1, z: 3.6 };
 export const SCARECROW: Vec2 = { x: 27, z: -0.5 };
+/** Rain barrel just outside the farm gate: refills the watering can. */
+export const RAIN_BARREL: Vec2 = { x: 13.7, z: 5.2 };
 export const ROWBOAT = { x: 20.6, z: 35.5, rotY: 0.35 } as const;
 
 export const HAY_BALES: readonly (Vec2 & { rot: number })[] = [
