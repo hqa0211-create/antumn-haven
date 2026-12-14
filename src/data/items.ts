@@ -1,3 +1,5 @@
+import { FISH, type FishId } from './fish';
+
 /**
  * Item definitions. Data only: names, categories, stack sizes. Icons live in the UI
  * (`ui/components/ItemIcon.tsx`) and 3D models in the view layer, both keyed by `ItemId`.
@@ -15,10 +17,12 @@ export type ItemId =
   | 'pickaxe'
   | 'hoe'
   | 'wateringCan'
+  | 'fishingRod'
   | CropId
-  | SeedId;
-export type ItemCategory = 'resource' | 'food' | 'tool' | 'seed' | 'crop';
-export type ToolId = Extract<ItemId, 'axe' | 'pickaxe' | 'hoe' | 'wateringCan'>;
+  | SeedId
+  | FishId;
+export type ItemCategory = 'resource' | 'food' | 'tool' | 'seed' | 'crop' | 'fish';
+export type ToolId = Extract<ItemId, 'axe' | 'pickaxe' | 'hoe' | 'wateringCan' | 'fishingRod'>;
 
 export interface ItemDef {
   readonly id: ItemId;
@@ -86,6 +90,14 @@ export const ITEMS: Readonly<Record<ItemId, ItemDef>> = {
     stack: 1,
     description: 'Waters crops so they grow. Refill it at the well, the lake or the river.',
   },
+  fishingRod: {
+    id: 'fishingRod',
+    name: 'Fishing Rod',
+    category: 'tool',
+    stack: 1,
+    description: 'Cast from the lake shore, the dock or the river fishing spots.',
+  },
+  ...fishItems(),
   ...cropItems('carrot', 'Carrot', 'Crunchy and sweet.', 'Plant in tilled soil. Ready quickly.'),
   ...cropItems('potato', 'Potato', 'Earthy and filling.', 'Seed potatoes for tilled soil.'),
   ...cropItems(
@@ -118,6 +130,13 @@ function cropItems(
   } as Record<CropId | SeedId, ItemDef>;
 }
 
+function fishItems(): Record<FishId, ItemDef> {
+  const out = {} as Record<FishId, ItemDef>;
+  for (const f of Object.values(FISH))
+    out[f.id] = { id: f.id, name: f.name, category: 'fish', stack: 99, description: f.description };
+  return out;
+}
+
 export const ITEM_IDS = Object.keys(ITEMS) as ItemId[];
 
 export const isItemId = (v: unknown): v is ItemId =>
@@ -128,6 +147,7 @@ export const STARTING_ITEMS: readonly { item: ItemId; qty: number }[] = [
   { item: 'axe', qty: 1 },
   { item: 'pickaxe', qty: 1 },
   ...FARM_STARTER_ITEMS(),
+  { item: 'fishingRod', qty: 1 },
 ];
 
 /** The farming kit (also given to players whose save predates farming). */

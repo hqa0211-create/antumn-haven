@@ -9,6 +9,7 @@ import {
   LANTERNS,
   MAX_WALK_HEIGHT,
   RAIN_BARREL,
+  RIVER_FISHING_SPOTS,
   SCARECROW,
   SIGNPOST,
   VILLAGE_HOUSES,
@@ -63,6 +64,12 @@ export function buildCollision(hf: Heightfield, scatter: ValleyScatter): Collisi
   world.addCircle(SIGNPOST.x, SIGNPOST.z, 0.22);
   world.addCircle(SCARECROW.x, SCARECROW.z, 0.3);
   world.addCircle(RAIN_BARREL.x, RAIN_BARREL.z, 0.5);
+  // Fishing-spot sign posts (the post sits at local (-0.95, -0.7) of the landing).
+  for (const s of RIVER_FISHING_SPOTS) {
+    const c = Math.cos(s.facing);
+    const n = Math.sin(s.facing);
+    world.addCircle(s.bankX - 0.95 * c - 0.7 * n, s.bankZ + 0.95 * n - 0.7 * c, 0.15);
+  }
   for (const b of HAY_BALES) world.addCircle(b.x, b.z, 0.75);
 
   world.addWalkSurface(BRIDGE);

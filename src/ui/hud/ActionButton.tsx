@@ -8,6 +8,8 @@ export interface ActionView {
   /** False if it can't happen right now (missing tool or seeds, empty can, full bag). */
   readonly ready: boolean;
   readonly pips?: { readonly value: number; readonly max: number } | null;
+  /** Needs a tap right now (a fish is biting): the button flashes. */
+  readonly urgent?: boolean;
 }
 
 export interface ActionButtonProps {
@@ -26,7 +28,7 @@ export function ActionButton({ action, onHold }: ActionButtonProps) {
     <div class="action">
       <button
         type="button"
-        class={`action-btn ${action ? 'action-btn--live' : ''} ${action && !action.ready ? 'action-btn--blocked' : ''}`}
+        class={`action-btn ${action ? 'action-btn--live' : ''} ${action && !action.ready ? 'action-btn--blocked' : ''} ${action?.urgent ? 'action-btn--urgent' : ''}`}
         aria-label={action ? action.verb : 'Action'}
         onPointerDown={(e) => {
           e.preventDefault();

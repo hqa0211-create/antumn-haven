@@ -23,6 +23,7 @@ import type { WorldMaterials } from '../../render/materials';
 import type { SaveData } from '../../save/schema';
 import type { CollisionWorld } from '../../world/collision';
 import { Particles } from '../../world/effects/Particles';
+import { WATER_LEVEL } from '../../world/layout/valley';
 import type { ValleyScatter } from '../../world/scatter';
 import type { Vegetation } from '../../world/vegetation/Vegetation';
 
@@ -102,7 +103,10 @@ export class GatheringFeature {
     const inventory = d.save ? deserializeInventory(d.save.inventory) : createInventory();
     if (!d.save) for (const s of STARTING_ITEMS) addItem(inventory, s.item, s.qty);
 
-    this.particles = new Particles((x, z) => d.collision.groundHeight(x, z));
+    // Particles land on the ground, or on the water surface (splashes).
+    this.particles = new Particles((x, z) =>
+      Math.max(d.collision.groundHeight(x, z), WATER_LEVEL - 0.02),
+    );
     d.scene.add(this.particles.mesh);
     this.view = new GatheringView(this.nodes, d.vegetation, d.materials, this.particles, {
       onTreeLanded: (_n, x, z) => {

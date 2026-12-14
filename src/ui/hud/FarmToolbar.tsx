@@ -5,6 +5,8 @@ import type { PlotInfo } from '../../game/features/FarmingFeature';
 import { ItemIcon } from '../components/ItemIcon';
 
 export interface FarmToolbarProps {
+  /** Show the seed bag (on the farm); by the water only the can is shown. */
+  readonly showSeeds: boolean;
   readonly selected: CropId;
   readonly seeds: Readonly<Record<CropId, number>>;
   readonly water: number;
@@ -19,6 +21,7 @@ export interface FarmToolbarProps {
  * gauge shows the water left).
  */
 export function FarmToolbar({
+  showSeeds,
   selected,
   seeds,
   water,
@@ -29,7 +32,7 @@ export function FarmToolbar({
   const [picking, setPicking] = useState(false);
   return (
     <div class="farm-tools">
-      {picking && (
+      {picking && showSeeds && (
         <div class="seed-picker" role="listbox" aria-label="Choose seeds">
           {CROP_IDS.map((id) => {
             const n = seeds[id];
@@ -54,18 +57,20 @@ export function FarmToolbar({
           })}
         </div>
       )}
-      <button
-        type="button"
-        class={`farm-btn ${picking ? 'farm-btn--on' : ''}`}
-        aria-label={`Seeds: ${ITEMS[CROPS[selected].seed].name}, ${seeds[selected]} left. Tap to change`}
-        aria-expanded={picking}
-        onClick={() => setPicking((p) => !p)}
-      >
-        <ItemIcon item={CROPS[selected].seed} size={34} />
-        <span class={`farm-btn__badge ${seeds[selected] === 0 ? 'farm-btn__badge--empty' : ''}`}>
-          {seeds[selected]}
-        </span>
-      </button>
+      {showSeeds && (
+        <button
+          type="button"
+          class={`farm-btn ${picking ? 'farm-btn--on' : ''}`}
+          aria-label={`Seeds: ${ITEMS[CROPS[selected].seed].name}, ${seeds[selected]} left. Tap to change`}
+          aria-expanded={picking}
+          onClick={() => setPicking((p) => !p)}
+        >
+          <ItemIcon item={CROPS[selected].seed} size={34} />
+          <span class={`farm-btn__badge ${seeds[selected] === 0 ? 'farm-btn__badge--empty' : ''}`}>
+            {seeds[selected]}
+          </span>
+        </button>
+      )}
       {hasCan && (
         <button
           type="button"

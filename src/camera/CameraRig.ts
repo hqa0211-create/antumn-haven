@@ -28,6 +28,9 @@ export class CameraRig {
   /** Screen-shake energy (0..1), decays quickly. */
   private trauma = 0;
   private shakeTime = 0;
+  /** 0–1: eases the camera in for a close moment (a fish on the line), without losing the zoom. */
+  private closeUp = 0;
+  private closeUpTarget = 0;
 
   constructor(readonly camera: PerspectiveCamera) {}
 
@@ -71,11 +74,14 @@ export class CameraRig {
     this.yaw = dampAngle(this.yaw, this.yawTarget, 10, dt);
     this.pitch = damp(this.pitch, this.pitchTarget, 10, dt);
     this.distance = damp(this.distance, this.distanceTarget, 8, dt);
+    this.closeUp = damp(this.closeUp, this.closeUpTarget, 2.5, dt);
+    // Close-ups pull in to at most ~11 m (never farther out than the player's own zoom).
+    const dist = this.distance - Math.max(0, this.distance - 11) * this.closeUp;
 
-    const horizontal = Math.cos(this.pitch) * this.distance;
+    const horizontal = Math.cos(this.pitch) * dist;
     this.camera.position.set(
       this.focus.x + Math.sin(this.yaw) * horizontal,
-      this.focus.y + Math.sin(this.pitch) * this.distance,
+      this.focus.y + Math.sin(this.pitch) * dist,
       this.focus.z + Math.cos(this.yaw) * horizontal,
     );
     this.look.set(this.focus.x, this.focus.y + 0.9, this.focus.z);
@@ -90,6 +96,11 @@ export class CameraRig {
       this.trauma = Math.max(0, this.trauma - dt * 2.2);
     }
     this.camera.lookAt(this.look);
+  }
+
+  /** Eases the camera in (true) or back out (false). */
+  setCloseUp(on: boolean): void {
+    this.closeUpTarget = on ? 1 : 0;
   }
 
   /** Adds a short camera shake (0..1), e.g. when a tree hits the ground. */

@@ -72,12 +72,14 @@ Every gameplay module has four parts: `*.state.ts` (data), `*.system.ts` (rules,
      branches, berries). ← **in review**
    - **2B. Farming system** (requested ahead of Phase 4): plots, seeds, watering, growth
      stages, harvest, six crops. ← **in review**
+   - **2C. Fishing system** (requested ahead of Phase 7): rod, casting, bites, a timing-based
+     catch, nine species with rarities, a fish journal. ← **in review**
    - Still to come: the day/night cycle and time module.
 3. Interaction, inventory, gathering: the parts not covered by 2A (more interactables, item use).
 4. Farming: the parts not covered by 2B (more crops, fertiliser, sprinklers, selling produce)
 5. Building & crafting (houses, fences, paths, furniture, storage)
 6. Animals & animal products
-7. Fishing (multiple species)
+7. Fishing: the parts not covered by 2C (bait and tackle, more waters, cooking and selling fish)
 8. World & exploration (forest, lake, village, hidden areas, NPCs, quests, economy)
 9. Art, audio & atmosphere pass (weather, polish)
 10. Hardening & release
@@ -256,3 +258,75 @@ Each crop has 4 growth stages (seedling, sprouting, growing, ready), each a low-
 **Saving.** Save version 2 adds the farm (every tilled plot: moisture, crop, growth, harvests,
 plus the can's water) and the chosen seed. Version 1 saves migrate: they keep everything and
 receive the farming kit.
+
+## Phase 2C: fishing
+
+**Where.** Anywhere on the lake (from the shore or the end of the dock), and on the river at
+three fishing spots (`RIVER_FISHING_SPOTS` in `world/layout/valley.ts`). Each spot has a plank
+landing on the east bank, a post with a fish sign, and soft ripples in the water. The rest of the
+river (and the glade pond) has no fish; the game says so and points to the spots. Lake water
+deeper than 1.2 m (the middle of the lake, off the dock end) counts as deep.
+
+**The loop.** A single button does everything.
+
+1. **Equip and cast.** The rod comes out by fishable water (held upright over the shoulder).
+   Press Cast: the rod whips forward and the bobber lobs 3–8 m out. Tapping the water casts
+   there, walking to the shore first if needed.
+2. **Wait.** After 2.5–8 s of waiting, with a few teasing nibbles (small dips), the bobber is
+   pulled under with a splash: **tap within about a second** to hook the fish. Too slow, and it
+   lets go and the line stays out for another bite. Tapping on a nibble, or walking away, reels
+   the line in.
+3. **Fight: the timing catch.** A marker sweeps across a meter. Tap anywhere while it is in the
+   green zone (the gold centre is a perfect pull). Each good pull reels the fish closer. Three
+   misses snap the line, and so do 8 s without a good pull. Rarer fish need more pulls, have a
+   narrower zone and a faster marker, and their zone wanders and darts.
+4. **Land.** The fish swings out of the water on the line. A card shows its name, rarity and
+   size, plus "New species!" or "Personal best!". The fish goes into the satchel; with a full
+   bag it is released, but it still counts in the journal.
+
+**Species.**
+
+| Fish              | Where           | Rarity    | Size (cm) |
+| ----------------- | --------------- | --------- | --------- |
+| Perch             | Lake            | Common    | 15–32     |
+| Bluegill          | Lake            | Common    | 12–24     |
+| Whiskered Catfish | Lake            | Uncommon  | 35–85     |
+| Northern Pike     | Lake            | Rare      | 50–115    |
+| Golden Koi        | Deep lake water | Legendary | 40–75     |
+| Brook Trout       | River spots     | Common    | 18–38     |
+| River Chub        | River spots     | Common    | 20–42     |
+| Rainbow Trout     | River spots     | Uncommon  | 25–62     |
+| Autumn Salmon     | River spots     | Rare      | 50–95     |
+
+| Rarity    | Bite chance (weight) | Pulls | Zone width | Marker speed | Zone wanders |
+| --------- | -------------------- | ----- | ---------- | ------------ | ------------ |
+| Common    | 60                   | 3     | 30 %       | 0.75 /s      | no           |
+| Uncommon  | 26                   | 4     | 24 %       | 0.95 /s      | a little     |
+| Rare      | 11                   | 5     | 19 %       | 1.15 /s      | yes          |
+| Legendary | 3                    | 6     | 15 %       | 1.35 /s      | a lot        |
+
+Deep water makes rare and legendary bites 1.6× likelier. Sizes lean small, so big ones are a
+treat.
+
+**Layers.**
+
+| Layer      | Files                                                                    | Job                                                                                                                                                     |
+| ---------- | ------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Data       | `data/fish.ts`, `data/items.ts`                                          | Species, habitats, sizes, rarity weights, fight tuning, looks; the rod and fish as items                                                                |
+| Rules      | `gameplay/fishing/{waters,fishing.state,fishing.system,fishing.save}.ts` | Where the water is fishable, where a cast lands, which fish bites, size, the catch meter, the journal; pure and unit-tested                             |
+| Controller | `gameplay/fishing/FishingController.ts`                                  | The phases (idle → casting → waiting → bite → reeling → landing, or reel in or escape), one button, tap-to-cast                                         |
+| View       | `gameplay/fishing/{fishing.view,fishing.models}.ts`                      | The line (sagging, then taut), the bobber (bobbing, nibbled, pulled under, darting), ripple rings, spot ripples, the fish swinging out; 9 low-poly fish |
+| Wiring     | `game/features/FishingFeature.ts`                                        | Rod poses and animations, splashes, sounds, the camera easing in for the fight, HUD signals                                                             |
+| HUD        | `ui/hud/FishingHud.tsx`                                                  | Full-screen tap area during the bite and the fight, bite alert, catch meter, catch card, fish journal (book button, top right)                          |
+
+**Touch.** During the bite and the fight the whole screen is the button (the action button
+works too, and flashes "Hook!" or "Reel!"), so nothing needs aiming. A quick tap on the joystick
+side of the screen now also counts as a tap (to walk, work something or cast); dragging still
+walks.
+
+**Sharing the button and the water.** `Game` gives the action button to fishing while a line
+is out, or when the player faces fishable water with nothing else in front. By the water the
+farm's water button (shown on its own there) refills the watering can.
+
+**Saving.** Save version 3 adds the fish journal (per species: number caught and best size).
+Version 2 saves migrate: they keep everything and receive a fishing rod.

@@ -6,10 +6,11 @@ landscape, touch-first, installable as a PWA.
 Stack: TypeScript · Vite · Three.js (WebGL2) · Preact · IndexedDB · Workbox PWA.
 See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for the design and roadmap.
 
-> Status: **Phase 2B (farming)**, on top of Phase 2A (resource gathering) and the Phase 1 3D
-> valley. Chop trees, mine rocks and collect branches and berries. On the farm, till plots, plant
-> carrots, potatoes, pumpkins, wheat, strawberries and corn, water them, watch them grow and
-> harvest them. Everything is saved on the device. Building and the other systems come in later
+> Status: **Phase 2C (fishing)**, on top of Phase 2B (farming), Phase 2A (resource gathering)
+> and the Phase 1 3D valley. Chop trees, mine rocks and collect branches and berries. On the farm,
+> till plots, plant six crops, water them, watch them grow and harvest them. Fish the lake and
+> the river fishing spots for nine species, from common perch to the legendary golden koi, and
+> fill in the fish journal. Everything is saved on the device. Building and the other systems come in later
 > phases (see the roadmap).
 
 ## Scripts

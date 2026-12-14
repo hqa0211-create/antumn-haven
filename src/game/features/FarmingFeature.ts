@@ -106,6 +106,8 @@ const ANIMATION: Record<FarmActionKind, PlayerAction> = {
 export class FarmingFeature {
   /** The player is on or by the farm (or by water with the can): show the farm toolbar. */
   readonly nearFarm = signal(false);
+  /** On or right by the farmland (the seed bag is shown). */
+  readonly onFarm = signal(false);
   readonly plot = signal<PlotInfo | null>(null);
   readonly action = signal<FarmActionInfo | null>(null);
   readonly selectedSeed = signal<CropId>('carrot');
@@ -220,8 +222,10 @@ export class FarmingFeature {
     const marked = c.autoTile ?? (t && (t.action || c.state.plots.has(t.tile)) ? t.tile : null);
     this.view.highlight(c.busy ? null : marked, !t?.blocked);
 
-    this.nearFarm.value =
-      nearFarmland(this.land, p.x, p.z, 3) || (c.canRefill && this.water.value === 0);
+    const onFarm = nearFarmland(this.land, p.x, p.z, 3);
+    // Show the farm buttons on the farm, and the water button by a refill spot.
+    this.nearFarm.value = onFarm || c.canRefill;
+    this.onFarm.value = onFarm;
     this.canRefill.value = c.canRefill;
     if (this.water.value !== c.state.water) this.water.value = c.state.water;
 

@@ -9,6 +9,7 @@ import {
   HAY_BALES,
   LANTERNS,
   RAIN_BARREL,
+  RIVER_FISHING_SPOTS,
   ROWBOAT,
   SCARECROW,
   SIGNPOST,
@@ -20,6 +21,7 @@ import { buildHouse } from './house';
 import {
   buildDeck,
   buildFence,
+  buildFishingLanding,
   buildHayBale,
   buildLantern,
   buildRainBarrel,
@@ -72,6 +74,8 @@ export function createProps(hf: Heightfield, materials: WorldMaterials): PropsHa
   solid.push(buildSignpost(SIGNPOST.x, ground(SIGNPOST.x, SIGNPOST.z), SIGNPOST.z));
   for (const b of HAY_BALES) solid.push(buildHayBale(b.x, ground(b.x, b.z), b.z, b.rot));
   solid.push(buildRainBarrel(RAIN_BARREL.x, ground(RAIN_BARREL.x, RAIN_BARREL.z), RAIN_BARREL.z));
+  for (const s of RIVER_FISHING_SPOTS)
+    solid.push(buildFishingLanding(s.bankX, ground(s.bankX, s.bankZ), s.bankZ, s.facing));
   solid.push(buildScarecrow(SCARECROW.x, ground(SCARECROW.x, SCARECROW.z), SCARECROW.z));
 
   // Farm: fence (gate gap facing the cottage) + furrows.

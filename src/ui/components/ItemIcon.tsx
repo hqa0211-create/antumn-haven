@@ -1,3 +1,4 @@
+import { FISH, FISH_IDS, type FishId } from '../../data/fish';
 import type { CropId, ItemId } from '../../data/items';
 
 /**
@@ -89,6 +90,78 @@ const CROP_ICONS: Record<CropId, preact.JSX.Element> = {
   ),
 };
 
+const hex = (c: number): string => `#${c.toString(16).padStart(6, '0')}`;
+
+/** A fish drawn from its species' colours and markings (head to the right). */
+export function fishIcon(id: FishId, silhouette = false): preact.JSX.Element {
+  const l = FISH[id].look;
+  const ry = Math.max(3.4, l.depth * 13);
+  const body = silhouette ? '#6e523c' : hex(l.body);
+  const fin = silhouette ? '#6e523c' : hex(l.fin);
+  const clip = `fish-${id}${silhouette ? '-s' : ''}`;
+  const marks: preact.JSX.Element[] = [];
+  if (!silhouette) {
+    const a = hex(l.accent);
+    if (l.pattern === 'bars')
+      for (const x of [9, 13, 17])
+        marks.push(<rect key={x} x={x} y="8" width="2" height="9" fill={a} />);
+    if (l.pattern === 'spots')
+      for (const [x, y] of [
+        [8, 13],
+        [12, 11],
+        [15, 14],
+        [18, 12],
+        [11, 15],
+      ])
+        marks.push(<circle key={`${x}${y}`} cx={x} cy={y} r="1.1" fill={a} />);
+    if (l.pattern === 'stripe')
+      marks.push(<rect key="s" x="4" y="14.6" width="22" height="2" fill={a} />);
+    if (l.pattern === 'shine')
+      marks.push(
+        <path key="sh" d="M8 11 q4 -2 8 0" stroke={a} stroke-width="1.6" fill="none" />,
+        <path key="sh2" d="M7 18 q5 2 9 0" stroke="#fff6d0" stroke-width="1" fill="none" />,
+      );
+  }
+  return (
+    <g>
+      <defs>
+        <clipPath id={clip}>
+          <ellipse cx="16" cy="16" rx="11" ry={ry} />
+        </clipPath>
+      </defs>
+      <path d={`M6 16 L1 ${16 - ry * 0.9} Q3 16 1 ${16 + ry * 0.9} Z`} fill={fin} />
+      <path d={`M12 ${16 - ry + 0.5} Q16 ${16 - ry - 4} 20 ${16 - ry + 1} Z`} fill={fin} />
+      <ellipse cx="16" cy="16" rx="11" ry={ry} fill={body} />
+      <g clip-path={`url(#${clip})`}>
+        {!silhouette && <rect x="4" y={16 + ry * 0.2} width="24" height={ry} fill={hex(l.belly)} />}
+        {marks}
+      </g>
+      {!silhouette && (
+        <>
+          <circle cx="22.5" cy={16 - ry * 0.25} r="1.5" fill="#1d1a18" />
+          <circle cx="23" cy={16 - ry * 0.35} r="0.5" fill="#fff" />
+          <path
+            d={`M24.5 ${16 + ry * 0.15} q1.5 0.5 2.4 0`}
+            stroke="#5a2e22"
+            stroke-width="0.8"
+            fill="none"
+          />
+        </>
+      )}
+      {silhouette && (
+        <text x="16" y="19.5" text-anchor="middle" font-size="9" font-weight="800" fill="#f3d9b4">
+          ?
+        </text>
+      )}
+    </g>
+  );
+}
+
+const FISH_ICONS = Object.fromEntries(FISH_IDS.map((id) => [id, fishIcon(id)])) as Record<
+  FishId,
+  preact.JSX.Element
+>;
+
 /** A seed packet showing its crop. */
 const seedPacket = (crop: CropId, color: string) => (
   <g>
@@ -109,6 +182,17 @@ const seedPacket = (crop: CropId, color: string) => (
 
 const ICONS: Record<ItemId, preact.JSX.Element> = {
   ...CROP_ICONS,
+  ...FISH_ICONS,
+  fishingRod: (
+    <g>
+      <path d="M5 29 L27 4" stroke="#6b4a2e" stroke-width="2" stroke-linecap="round" />
+      <path d="M5 29 L9 24.5" stroke="#c9a06a" stroke-width="3.4" stroke-linecap="round" />
+      <circle cx="11" cy="24" r="2.6" fill="#5b5f66" />
+      <path d="M27 4 Q29 14 26 22" stroke="#f6f0e2" stroke-width="0.8" fill="none" />
+      <circle cx="26" cy="23.5" r="2" fill="#d9372a" />
+      <rect x="24" y="23.4" width="4" height="2" rx="1" fill="#f6f1e6" />
+    </g>
+  ),
   carrotSeeds: seedPacket('carrot', '#ee7a25'),
   potatoSeeds: seedPacket('potato', '#a77b45'),
   pumpkinSeeds: seedPacket('pumpkin', '#d9611c'),

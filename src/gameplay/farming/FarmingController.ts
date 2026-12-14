@@ -105,7 +105,10 @@ export class FarmingController {
     this.queued = 'main';
   }
 
-  /** The water button: water the plot ahead even if the main action would plant. */
+  /**
+   * The water button: water the plot ahead even if the main action would plant; by the water
+   * (no plot ahead) it refills the can.
+   */
   pressWater(): void {
     this.queued = 'water';
   }
@@ -234,6 +237,7 @@ export class FarmingController {
       const t = this.target;
       if (t && this.state.plots.has(t.tile))
         this.start('water', t.tile, this.blockedReason('water', t.tile));
+      else if (this.canRefill) this.start('refill', null, null);
       else this.deny('Face a tilled plot to water it');
       return;
     }

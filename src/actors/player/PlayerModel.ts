@@ -10,8 +10,10 @@ import {
   Mesh,
   MeshBasicMaterial,
   MeshLambertMaterial,
+  Object3D,
   SphereGeometry,
   TorusGeometry,
+  type Vector3,
 } from 'three';
 import { clamp, lerp } from '../../core/math';
 import { mergeParts, part, type PartTransform } from '../../render/geometry';
@@ -50,8 +52,13 @@ type Piece = [
   PartTransform?,
 ];
 
-export type PlayerAction = 'chop' | 'mine' | 'till' | 'water' | 'gather';
-export type HeldTool = 'axe' | 'pickaxe' | 'hoe' | 'wateringCan';
+export type PlayerAction = 'chop' | 'mine' | 'till' | 'water' | 'gather' | 'cast' | 'hookset';
+export type HeldTool = 'axe' | 'pickaxe' | 'hoe' | 'wateringCan' | 'fishingRod';
+/**
+ * How the fishing rod is held: carried upright (by the water, ready to cast), held out over the
+ * water (line out), or fought with (a fish on; `tension` bends the tip down).
+ */
+export type FishingPose = 'carry' | 'hold' | 'reel';
 
 const easeOut = (t: number): number => 1 - (1 - t) * (1 - t);
 const easeIn = (t: number): number => t * t;
@@ -72,7 +79,14 @@ export class PlayerModel {
     pickaxe: new Group(),
     hoe: new Group(),
     wateringCan: new Group(),
+    fishingRod: new Group(),
   };
+  /** The rod tip, where the fishing line starts. */
+  private readonly rodTip = new Object3D();
+  private fishing: FishingPose | null = null;
+  private tension = 0;
+  /** Rod angle from straight up toward the front (radians), set by poses and actions. */
+  private rodAngle = 0;
   private action: { kind: PlayerAction; t: number; duration: number; impact: number } | null = null;
   /** Seconds the tool stays in hand after the last action. */
   private toolTimer = 0;
@@ -293,6 +307,32 @@ export class PlayerModel {
         { pos: [0, -0.57, -0.11], rot: [0.35, 0, 0] },
       ],
     ]);
+    // The fishing rod: cork grip and reel at the hand, a long tapering blank, a red tip. Its angle
+    // is set every frame (see `update`), independent of the arm.
+    this.add(this.tools.fishingRod, [
+      [new CylinderGeometry(0.03, 0.03, 0.22, 6), 0xc9a06a, { pos: [0, 0.02, 0] }],
+      [
+        new CylinderGeometry(0.045, 0.045, 0.05, 8),
+        0x5b5f66,
+        { pos: [0.05, -0.08, 0], rot: [0, 0, Math.PI / 2] },
+      ],
+      [new BoxGeometry(0.02, 0.06, 0.02), 0x8a8f96, { pos: [0.08, -0.1, 0.02] }],
+      [new CylinderGeometry(0.009, 0.022, 1.45, 5), 0x6b4a2e, { pos: [0, -0.8, 0] }],
+      [new CylinderGeometry(0.006, 0.009, 0.12, 5), 0xd9483a, { pos: [0, -1.56, 0] }],
+      [
+        new TorusGeometry(0.018, 0.004, 4, 8),
+        0xd8d8d8,
+        { pos: [0, -0.6, 0.02], rot: [0, Math.PI / 2, 0] },
+      ],
+      [
+        new TorusGeometry(0.013, 0.004, 4, 8),
+        0xd8d8d8,
+        { pos: [0, -1.05, 0.015], rot: [0, Math.PI / 2, 0] },
+      ],
+    ]);
+    this.rodTip.position.set(0, -1.62, 0);
+    this.tools.fishingRod.add(this.rodTip);
+
     // The watering can hangs from its handle and is kept upright (see `update`).
     const tin = 0x5f8fa8;
     this.tools.wateringCan.rotation.x = 0;
@@ -320,6 +360,21 @@ export class PlayerModel {
 
   get acting(): boolean {
     return this.action !== null;
+  }
+
+  /** Holds (or puts away, with null) the fishing rod. `tension` 0–1 bends it while reeling. */
+  setFishing(pose: FishingPose | null, tension = 0): void {
+    if (pose && !this.fishing)
+      for (const [id, g] of Object.entries(this.tools)) g.visible = id === 'fishingRod';
+    if (!pose && this.fishing && !this.action) this.tools.fishingRod.visible = false;
+    this.fishing = pose;
+    this.tension = clamp(tension, 0, 1);
+  }
+
+  /** World position of the rod tip (call after the scene's matrices are updated). */
+  rodTipWorld(target: Vector3): Vector3 {
+    this.root.updateMatrixWorld();
+    return this.rodTip.getWorldPosition(target);
   }
 
   /**
@@ -369,12 +424,16 @@ export class PlayerModel {
     this.scarfTail.rotation.z = Math.sin(this.time * 3 + 1) * 0.1;
 
     this.body.rotation.y = 0;
+    this.rodAngle = 0.12;
+    if (this.fishing) this.applyFishingPose(w);
     this.applyAction(dt);
+    // The rod keeps its own angle whatever the arm does (cancel the arm's pitch).
+    this.tools.fishingRod.rotation.x = -this.armR.rotation.x + Math.PI + this.rodAngle;
     // Keep the watering can hanging upright whatever the arm does (plus any pour tilt).
     this.tools.wateringCan.rotation.x = -this.armR.rotation.x + this.pour;
     if (!this.action && this.toolTimer > 0) {
       this.toolTimer -= dt;
-      if (this.toolTimer <= 0 || w > 0.3) {
+      if ((this.toolTimer <= 0 || w > 0.3) && !this.fishing) {
         for (const g of Object.values(this.tools)) g.visible = false;
         this.toolTimer = 0;
       }
@@ -383,13 +442,65 @@ export class PlayerModel {
 
   private pour = 0;
 
+  private applyFishingPose(walk: number): void {
+    const t = this.time;
+    if (this.fishing === 'carry') {
+      // Rod over the shoulder, nearly upright; the arm swings a little less.
+      this.armR.rotation.x *= 0.4;
+      this.armR.rotation.x -= 0.35;
+      this.rodAngle = 0.18 + Math.sin(t * 2) * 0.02 * (1 - walk);
+      return;
+    }
+    // Both hands on the rod out over the water.
+    const reeling = this.fishing === 'reel';
+    const k = this.tension;
+    this.armR.rotation.x = -0.8 - (reeling ? 0.15 : 0);
+    this.armR.rotation.z = 0.02;
+    this.armL.rotation.x = -0.62 + (reeling ? Math.sin(t * 16) * 0.16 : 0);
+    this.armL.rotation.z = 0.3;
+    this.body.rotation.x -= reeling ? 0.08 + 0.1 * k : 0;
+    this.head.rotation.x += 0.12;
+    this.rodAngle = reeling
+      ? 0.55 + k * 0.5 + Math.sin(t * 23) * 0.04 * k
+      : 1.0 + Math.sin(t * 1.3) * 0.03 + k * 0.25;
+  }
+
   private applyAction(dt: number): void {
     this.pour = 0;
     const a = this.action;
     if (!a) return;
     a.t += dt;
     const u = Math.min(a.t / a.duration, 1);
-    if (a.kind === 'water') {
+    if (a.kind === 'cast') {
+      // Rod back over the shoulder, then a whip forward that sends the line out.
+      const release = a.impact / a.duration;
+      if (u < release * 0.75) {
+        const k = easeOut(span(u, 0, release * 0.75));
+        this.rodAngle = 1.0 - 1.55 * k;
+        this.armR.rotation.x = -0.8 - 1.4 * k;
+        this.body.rotation.x -= 0.12 * k;
+      } else if (u < release) {
+        const k = easeIn(span(u, release * 0.75, release));
+        this.rodAngle = -0.55 + 1.95 * k;
+        this.armR.rotation.x = -2.2 + 1.5 * k;
+        this.body.rotation.x += -0.12 + 0.3 * k;
+      } else {
+        const k = span(u, release, 1);
+        this.rodAngle = 1.4 - 0.4 * k;
+        this.armR.rotation.x = -0.7 - 0.1 * k;
+        this.body.rotation.x += 0.18 * (1 - k);
+      }
+      this.armL.rotation.x = this.armR.rotation.x * 0.7;
+      this.armL.rotation.z = 0.25;
+    } else if (a.kind === 'hookset') {
+      // A sharp lift of the rod (setting the hook, or swinging a fish out of the water).
+      const k = Math.sin(Math.PI * Math.min(u * 1.4, 1));
+      this.rodAngle = 0.9 - 0.95 * k;
+      this.armR.rotation.x = -0.8 - 0.9 * k;
+      this.armL.rotation.x = -0.6 - 0.6 * k;
+      this.armL.rotation.z = 0.3;
+      this.body.rotation.x -= 0.2 * k;
+    } else if (a.kind === 'water') {
       // Hold the can out in front and tip it.
       const reach = Math.sin(Math.PI * Math.min(u * 1.15, 1));
       this.armR.rotation.x = -1.05 * reach;

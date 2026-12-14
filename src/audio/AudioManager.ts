@@ -26,7 +26,19 @@ export type SfxName =
   | 'water'
   | 'harvest'
   | 'refill'
-  | 'grow';
+  | 'grow'
+  | 'cast'
+  | 'plop'
+  | 'nibble'
+  | 'bite'
+  | 'reelHit'
+  | 'reelPerfect'
+  | 'reelMiss'
+  | 'reelIn'
+  | 'splash'
+  | 'catch'
+  | 'catchRare'
+  | 'escape';
 
 type Ctx = AudioContext;
 
@@ -264,6 +276,106 @@ export class AudioManager {
         break;
       case 'grow':
         this.tone({ dur: 0.18, wave: 'sine', freq: 1046 * v, gain: 0.025, attack: 0.01 });
+        break;
+      case 'cast':
+        // The rod whips through the air, the line zings off the reel.
+        this.noiseBurst({
+          dur: 0.28,
+          type: 'bandpass',
+          freq: 900 * v,
+          freqEnd: 3200 * v,
+          q: 1.4,
+          gain: 0.18 * g,
+          attack: 0.08,
+        });
+        for (let i = 0; i < 7; i++)
+          this.noiseBurst({
+            at: 0.18 + i * 0.045,
+            dur: 0.03,
+            type: 'highpass',
+            freq: 5000,
+            gain: 0.04 * (1 - i / 8),
+          });
+        break;
+      case 'plop':
+        this.tone({ dur: 0.12, wave: 'sine', freq: 420 * v, freqEnd: 900 * v, gain: 0.22 * g });
+        this.noiseBurst({ dur: 0.16, type: 'lowpass', freq: 1400 * v, gain: 0.14 * g });
+        break;
+      case 'nibble':
+        this.tone({ dur: 0.06, wave: 'sine', freq: 620 * v, freqEnd: 980 * v, gain: 0.09 });
+        break;
+      case 'bite':
+        this.noiseBurst({ dur: 0.3, type: 'lowpass', freq: 1800 * v, freqEnd: 600, gain: 0.34 });
+        this.tone({ dur: 0.1, wave: 'sine', freq: 300 * v, freqEnd: 760 * v, gain: 0.25 });
+        this.tone({ at: 0.05, dur: 0.22, wave: 'triangle', freq: 1568, gain: 0.07 });
+        break;
+      case 'reelHit':
+        // A ratchet click that rises with each pull (intensity = progress 0–1).
+        for (let i = 0; i < 4; i++)
+          this.noiseBurst({
+            at: i * 0.035,
+            dur: 0.025,
+            type: 'bandpass',
+            freq: (2200 + g * 1400) * v,
+            q: 4,
+            gain: 0.22,
+          });
+        this.tone({ dur: 0.12, wave: 'triangle', freq: (520 + g * 400) * v, gain: 0.08 });
+        break;
+      case 'reelPerfect':
+        this.tone({ dur: 0.12, wave: 'triangle', freq: 1046 * v, gain: 0.1 });
+        this.tone({ at: 0.06, dur: 0.18, wave: 'triangle', freq: 1568 * v, gain: 0.09 });
+        break;
+      case 'reelMiss':
+        // The line twangs under strain.
+        this.tone({
+          dur: 0.35,
+          wave: 'sawtooth',
+          freq: 140,
+          freqEnd: 95,
+          gain: 0.07,
+          lowpass: 900,
+        });
+        this.noiseBurst({ dur: 0.18, type: 'lowpass', freq: 800, gain: 0.18 });
+        break;
+      case 'reelIn':
+        for (let i = 0; i < 10; i++)
+          this.noiseBurst({
+            at: i * 0.05,
+            dur: 0.025,
+            type: 'bandpass',
+            freq: 2600 * v,
+            q: 4,
+            gain: 0.12,
+          });
+        break;
+      case 'splash':
+        this.noiseBurst({
+          dur: 0.45,
+          type: 'lowpass',
+          freq: 2600 * v,
+          freqEnd: 500,
+          gain: 0.4 * g,
+          attack: 0.01,
+        });
+        this.noiseBurst({ at: 0.05, dur: 0.3, type: 'highpass', freq: 3000, gain: 0.08 * g });
+        break;
+      case 'catch':
+        [523, 659, 784, 1046].forEach((f, i) =>
+          this.tone({ at: i * 0.08, dur: 0.22, wave: 'triangle', freq: f, gain: 0.09 }),
+        );
+        break;
+      case 'catchRare':
+        [523, 659, 784, 1046, 1318, 1568].forEach((f, i) =>
+          this.tone({ at: i * 0.07, dur: 0.3, wave: 'triangle', freq: f, gain: 0.09 }),
+        );
+        this.tone({ at: 0.45, dur: 0.9, wave: 'sine', freq: 2093, gain: 0.05, attack: 0.02 });
+        break;
+      case 'escape':
+        [392, 330, 262].forEach((f, i) =>
+          this.tone({ at: i * 0.11, dur: 0.18, wave: 'triangle', freq: f, gain: 0.07 }),
+        );
+        this.noiseBurst({ dur: 0.3, type: 'lowpass', freq: 1500, gain: 0.2 });
         break;
       case 'open':
         this.tone({ dur: 0.08, wave: 'triangle', freq: 660, freqEnd: 880, gain: 0.07 });

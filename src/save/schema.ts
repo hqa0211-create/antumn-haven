@@ -1,5 +1,6 @@
 import { FARM_STARTER_ITEMS, ITEMS } from '../data/items';
 import type { FarmSave } from '../gameplay/farming/farming.save';
+import type { FishingSave } from '../gameplay/fishing/fishing.save';
 import type { GatheringSave } from '../gameplay/gathering/gathering.save';
 import type { InventorySave } from '../gameplay/inventory/inventory.save';
 
@@ -8,7 +9,7 @@ import type { InventorySave } from '../gameplay/inventory/inventory.save';
  * previous version, so old saves on players' devices always load.
  */
 
-export const SAVE_VERSION = 2;
+export const SAVE_VERSION = 3;
 
 export interface SaveData {
   readonly version: typeof SAVE_VERSION;
@@ -22,6 +23,8 @@ export interface SaveData {
   /** Null = the farm has never been set up (a fresh starter farm is created). */
   readonly farm: FarmSave | null;
   readonly selectedSeed: string | null;
+  /** The fish journal (null = nothing caught yet). */
+  readonly fishing: FishingSave | null;
 }
 
 type Migration = (old: Record<string, unknown>) => Record<string, unknown>;
@@ -38,6 +41,15 @@ const MIGRATIONS: Readonly<Record<number, Migration>> = {
       inventory[free] = { item, qty: Math.min(qty, ITEMS[item].stack) };
     }
     return { ...old, version: 2, inventory, farm: null, selectedSeed: null };
+  },
+  // v2 → v3 (fishing): hand existing players a fishing rod; the journal starts empty.
+  2: (old) => {
+    const inventory = Array.isArray(old.inventory) ? [...(old.inventory as unknown[])] : [];
+    while (inventory.length < 24) inventory.push(null);
+    const has = inventory.some((s) => (s as { item?: unknown } | null)?.item === 'fishingRod');
+    const free = inventory.indexOf(null);
+    if (!has && free >= 0) inventory[free] = { item: 'fishingRod', qty: 1 };
+    return { ...old, version: 3, inventory, fishing: null };
   },
 };
 
@@ -77,6 +89,8 @@ export function migrateSave(raw: unknown): LoadResult {
       gathering: Array.isArray(data.gathering) ? (data.gathering as GatheringSave) : [],
       farm: data.farm && typeof data.farm === 'object' ? (data.farm as FarmSave) : null,
       selectedSeed: typeof data.selectedSeed === 'string' ? data.selectedSeed : null,
+      fishing:
+        data.fishing && typeof data.fishing === 'object' ? (data.fishing as FishingSave) : null,
     },
   };
 }

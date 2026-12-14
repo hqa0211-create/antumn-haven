@@ -38,6 +38,8 @@ export class InputManager {
   private lookY = 0;
   private zoomFactor = 1;
   private readonly taps: { x: number; y: number }[] = [];
+  /** The joystick touch, to tell a quick tap from the start of a walk. */
+  private joyTap = { x: 0, y: 0, time: 0, moved: false };
   private readonly keys = new Set<string>();
   private readonly base: HTMLDivElement;
   private readonly knob: HTMLDivElement;
@@ -122,6 +124,7 @@ export class InputManager {
 
     if (e.pointerType !== 'mouse' && this.joyId === null && lx < rect.width * JOYSTICK_ZONE) {
       this.joyId = e.pointerId;
+      this.joyTap = { x: e.clientX, y: e.clientY, time: performance.now(), moved: false };
       this.joyRadius = joystickRadius(rect.width, rect.height);
       // Keep the whole joystick on screen.
       this.joyOrigin.x = Math.max(lx, this.joyRadius + 8);
@@ -158,6 +161,8 @@ export class InputManager {
   private readonly onMove = (e: PointerEvent): void => {
     if (e.pointerId === this.joyId) {
       const rect = this.el.getBoundingClientRect();
+      if (Math.hypot(e.clientX - this.joyTap.x, e.clientY - this.joyTap.y) > TAP_MAX_MOVE)
+        this.joyTap.moved = true;
       this.updateStick(e.clientX - rect.left, e.clientY - rect.top);
       return;
     }
@@ -188,6 +193,15 @@ export class InputManager {
       this.stick.x = this.stick.y = this.stick.magnitude = 0;
       this.base.classList.remove('joystick--active');
       this.knob.style.transform = '';
+      // A quick touch that never moved is a tap (walk there, cast at the water…), not a walk.
+      if (
+        e.type === 'pointerup' &&
+        !this.joyTap.moved &&
+        performance.now() - this.joyTap.time < TAP_MAX_MS
+      ) {
+        const rect = this.el.getBoundingClientRect();
+        this.taps.push({ x: pe.clientX - rect.left, y: pe.clientY - rect.top });
+      }
       return;
     }
     const p = this.cameraPointers.get(pe.pointerId);

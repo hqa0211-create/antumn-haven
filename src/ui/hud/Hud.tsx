@@ -8,6 +8,7 @@ import type { ItemId } from '../../data/items';
 import { countItem } from '../../gameplay/inventory/inventory.system';
 import { ActionButton, type ActionView } from './ActionButton';
 import { FarmToolbar, PlotChip } from './FarmToolbar';
+import { CatchCardView, FishingCues, FishTapArea, JournalPanel } from './FishingHud';
 import { InventoryPanel } from './InventoryPanel';
 import { Pickups } from './Pickups';
 import { ResourceStrip } from './ResourceStrip';
@@ -43,23 +44,36 @@ export function Hud({ game, settings, onSettingsChange, onExit, onNewGame }: Hud
   const focus = game.actionFocus.value;
   const farmAction = f.action.value;
   const gatherTarget = g.target.value;
+  const fish = game.fishing;
+  const fishAction = fish.action.value;
+  const fishStage = fish.stage.value;
+  const card = fish.catchCard.value;
   const action: ActionView | null =
-    focus === 'farm'
-      ? farmAction && { icon: farmAction.icon, verb: farmAction.verb, ready: farmAction.ready }
-      : gatherTarget && {
-          icon: GATHER_ICON[gatherTarget.kind],
-          verb: gatherTarget.verb,
-          ready: gatherTarget.ready,
-          pips: { value: gatherTarget.hp, max: gatherTarget.maxHp },
-        };
+    focus === 'fish'
+      ? fishAction && {
+          icon: 'fishingRod',
+          verb: fishAction.verb,
+          ready: true,
+          urgent: fishAction.urgent,
+        }
+      : focus === 'farm'
+        ? farmAction && { icon: farmAction.icon, verb: farmAction.verb, ready: farmAction.ready }
+        : gatherTarget && {
+            icon: GATHER_ICON[gatherTarget.kind],
+            verb: gatherTarget.verb,
+            ready: gatherTarget.ready,
+            pips: { value: gatherTarget.hp, max: gatherTarget.maxHp },
+          };
   const nearFarm = f.nearFarm.value;
   const plot = f.plot.value;
   const water = f.water.value;
   const selectedSeed = f.selectedSeed.value;
   // `slots` changes whenever the bag does, so the counts stay current.
   const seeds = nearFarm && slots ? f.seedCounts() : null;
+  const onFarm = f.onFarm.value;
   const hasCan = nearFarm && countItem(g.controller.inventory, 'wateringCan') > 0;
-  const [panel, setPanel] = useState<'none' | 'settings' | 'inventory'>('none');
+  const [panel, setPanel] = useState<'none' | 'settings' | 'inventory' | 'journal'>('none');
+  const toggleJournal = () => setPanel((p) => (p === 'journal' ? 'none' : 'journal'));
   const [confirmReset, setConfirmReset] = useState(false);
   const open = panel === 'settings';
   const toggleInventory = () => setPanel((p) => (p === 'inventory' ? 'none' : 'inventory'));
@@ -81,9 +95,16 @@ export function Hud({ game, settings, onSettingsChange, onExit, onNewGame }: Hud
         {ZONE_NAMES[zone]}
       </div>
 
+      {(fishStage === 'bite' || fishStage === 'reeling') && (
+        <FishTapArea onTap={() => game.fishTap()} />
+      )}
+
       <ResourceStrip slots={slots} onOpen={toggleInventory} />
 
       <div class="hud__top-right">
+        <button type="button" class="hud-btn" aria-label="Fish journal" onClick={toggleJournal}>
+          <span class="hud-btn__icon hud-btn__icon--book" aria-hidden="true" />
+        </button>
         <button type="button" class="hud-btn" aria-label="Satchel" onClick={toggleInventory}>
           <span class="hud-btn__icon hud-btn__icon--bag" aria-hidden="true" />
         </button>
@@ -108,7 +129,7 @@ export function Hud({ game, settings, onSettingsChange, onExit, onNewGame }: Hud
         </div>
       )}
 
-      {!hasMoved && (
+      {!hasMoved && fishStage === 'idle' && (
         <div class="controls-hint">
           <span>
             <b>Left thumb</b> drag to walk
@@ -125,12 +146,17 @@ export function Hud({ game, settings, onSettingsChange, onExit, onNewGame }: Hud
           <span>
             <b>On the farm</b> till · plant · water · harvest (hold to work a whole row)
           </span>
+          <span>
+            <b>By the lake or a river spot</b> cast, tap when the bobber dips, tap in the green to
+            reel in
+          </span>
         </div>
       )}
 
       {nearFarm && plot && focus === 'farm' && <PlotChip plot={plot} />}
-      {seeds && (
+      {seeds && !fish.active && (
         <FarmToolbar
+          showSeeds={onFarm}
           selected={selectedSeed}
           seeds={seeds}
           water={water}
@@ -141,6 +167,12 @@ export function Hud({ game, settings, onSettingsChange, onExit, onNewGame }: Hud
       )}
       <ActionButton action={action} onHold={(h) => game.setActionHeld(h)} />
       <Pickups pickups={g.pickups.value} notice={g.notice.value} />
+      <FishingCues fishing={fish} />
+      {card && <CatchCardView card={card} onClose={() => fish.dismissCard()} />}
+
+      {panel === 'journal' && (
+        <JournalPanel journal={fish.journal.value} onClose={() => setPanel('none')} />
+      )}
 
       {panel === 'inventory' && <InventoryPanel slots={slots} onClose={() => setPanel('none')} />}
 

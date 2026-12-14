@@ -99,6 +99,43 @@ export const RIVER = {
   ] as const satisfies readonly Vec2[],
 } as const;
 
+/**
+ * Designated river fishing spots: a little plank landing on the east bank, with fish ripples in
+ * the water in front of it. `x, z` is the water (the middle of the river); `bankX, bankZ` is where
+ * to stand; `facing` is the yaw from the bank toward the water.
+ */
+export interface FishingSpot {
+  readonly id: string;
+  readonly x: number;
+  readonly z: number;
+  readonly bankX: number;
+  readonly bankZ: number;
+  readonly facing: number;
+}
+
+function riverSpot(id: string, segment: number, t: number): FishingSpot {
+  const a = RIVER.points[segment]!;
+  const b = RIVER.points[segment + 1]!;
+  const x = a.x + (b.x - a.x) * t;
+  const z = a.z + (b.z - a.z) * t;
+  const len = Math.hypot(b.x - a.x, b.z - a.z);
+  // Normal pointing east (toward the middle of the valley).
+  let nx = (b.z - a.z) / len;
+  let nz = -(b.x - a.x) / len;
+  if (nx < 0) {
+    nx = -nx;
+    nz = -nz;
+  }
+  const d = RIVER.halfWidth + 1.5;
+  return { id, x, z, bankX: x + nx * d, bankZ: z + nz * d, facing: Math.atan2(-nx, -nz) };
+}
+
+export const RIVER_FISHING_SPOTS: readonly FishingSpot[] = [
+  riverSpot('north-bend', 2, 0.5),
+  riverSpot('bridge-pool', 3, 0.42),
+  riverSpot('lake-run', 5, 0.5),
+];
+
 export const BRIDGE: DeckDef = {
   id: 'bridge',
   x: -10,
@@ -235,6 +272,7 @@ export const HAY_BALES: readonly (Vec2 & { rot: number })[] = [
 
 /** Rectangles kept clear of trees and rocks (buildings, yards, the farm). */
 export const CLEARINGS: readonly CircleArea[] = [
+  ...RIVER_FISHING_SPOTS.map((s) => ({ x: s.bankX, z: s.bankZ, radius: 2.6 })),
   { x: COTTAGE.x, z: COTTAGE.z, radius: 9.5 },
   { x: VILLAGE.x, z: VILLAGE.z, radius: VILLAGE.radius + 3 },
   { x: PUMPKIN_PATCH.x, z: PUMPKIN_PATCH.z, radius: PUMPKIN_PATCH.radius + 1.5 },

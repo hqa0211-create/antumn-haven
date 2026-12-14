@@ -14,6 +14,7 @@ const sample = (wood: number): SaveData => ({
   gathering: [['t1_1', 0, 5]],
   farm: null,
   selectedSeed: null,
+  fishing: null,
 });
 
 describe('save schema', () => {
@@ -57,9 +58,31 @@ describe('save migrations', () => {
     expect(r.data.farm).toBeNull();
     const items = r.data.inventory.filter(Boolean).map((s) => s!.item);
     expect(items).toEqual(
-      expect.arrayContaining(['axe', 'wood', 'hoe', 'wateringCan', 'carrotSeeds']),
+      expect.arrayContaining(['axe', 'wood', 'hoe', 'wateringCan', 'carrotSeeds', 'fishingRod']),
     );
     expect(r.data.inventory[2]).toEqual({ item: 'wood', qty: 7 });
+  });
+
+  it('v2 saves gain a fishing rod (once) and keep their farm', () => {
+    const farm = { plots: [[3, 10, 'carrot', 5, 0]], water: 4, lastTick: 50 };
+    const v2 = {
+      version: 2,
+      savedAt: 5,
+      playTime: 120,
+      player: { x: 1, z: 2, yaw: 0 },
+      inventory: [{ item: 'hoe', qty: 1 }],
+      gathering: [],
+      farm,
+      selectedSeed: 'corn',
+    };
+    const r = migrateSave(v2);
+    expect(r.kind).toBe('ok');
+    if (r.kind !== 'ok') return;
+    expect(r.data.farm).toEqual(farm);
+    expect(r.data.selectedSeed).toBe('corn');
+    expect(r.data.fishing).toBeNull();
+    const rods = r.data.inventory.filter((s) => s?.item === 'fishingRod');
+    expect(rods).toHaveLength(1);
   });
 });
 

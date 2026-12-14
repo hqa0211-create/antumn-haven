@@ -177,6 +177,37 @@ export function buildRainBarrel(x: number, y: number, z: number): BufferGeometry
   );
 }
 
+/**
+ * A river fishing spot: a little plank landing on the bank and a post with a fish sign. Local +z
+ * faces the water.
+ */
+export function buildFishingLanding(x: number, y: number, z: number, rotY: number): BufferGeometry {
+  const parts = [];
+  for (let i = 0; i < 4; i++)
+    parts.push(
+      part(new BoxGeometry(1.7, 0.07, 0.36), i % 2 ? 0x9a6a3c : 0x8a5c33, {
+        pos: [0, 0.06, -0.55 + i * 0.38],
+      }),
+    );
+  parts.push(
+    part(new BoxGeometry(0.12, 0.2, 1.55), DARK_WOOD, { pos: [-0.7, 0.02, 0] }),
+    part(new BoxGeometry(0.12, 0.2, 1.55), DARK_WOOD, { pos: [0.7, 0.02, 0] }),
+    part(new BoxGeometry(0.1, 1.3, 0.1), DARK_WOOD, { pos: [-0.95, 0.65, -0.7] }),
+    // The sign: a little wooden fish.
+    part(new SphereGeometry(0.22, 8, 6), 0x6f9fb8, {
+      pos: [-0.95, 1.2, -0.62],
+      scale: [1.5, 0.75, 0.25],
+    }),
+    part(new ConeGeometry(0.14, 0.2, 4), 0x5b8aa3, {
+      pos: [-0.56, 1.2, -0.62],
+      rot: [0, 0, -Math.PI / 2],
+      scale: [1, 1, 0.25],
+    }),
+    part(new SphereGeometry(0.03, 5, 4), 0x1d1a18, { pos: [-1.2, 1.24, -0.58] }),
+  );
+  return place(mergeParts(parts), x, y, z, rotY);
+}
+
 export function buildLantern(
   x: number,
   y: number,
