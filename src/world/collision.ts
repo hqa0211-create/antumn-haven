@@ -59,12 +59,42 @@ export class CollisionWorld {
     return this.count;
   }
 
-  addCircle(x: number, z: number, r: number, tag?: object): void {
-    this.insert({ kind: 'circle', x, z, r }, r, tag);
+  addCircle(x: number, z: number, r: number, tag?: object): Collider {
+    return this.insert({ kind: 'circle', x, z, r }, tag);
   }
 
-  addBox(x: number, z: number, hx: number, hz: number, rotY: number): void {
-    this.insert({ kind: 'box', x, z, hx, hz, rotY }, Math.hypot(hx, hz));
+  addBox(x: number, z: number, hx: number, hz: number, rotY: number, tag?: object): Collider {
+    return this.insert({ kind: 'box', x, z, hx, hz, rotY }, tag);
+  }
+
+  /** Removes the collider registered with `tag` for good (e.g. a demolished structure). */
+  remove(tag: object): boolean {
+    const e = this.tagged.get(tag);
+    if (!e) return false;
+    this.tagged.delete(tag);
+    const { x0, x1, z0, z1 } = this.cellRange(e.c);
+    for (let ix = x0; ix <= x1; ix++) {
+      for (let iz = z0; iz <= z1; iz++) {
+        const k = key(ix, iz);
+        const list = this.cells.get(k);
+        if (!list) continue;
+        const i = list.indexOf(e);
+        if (i >= 0) list.splice(i, 1);
+        if (list.length === 0) this.cells.delete(k);
+      }
+    }
+    this.count--;
+    return true;
+  }
+
+  private cellRange(c: Collider): { x0: number; x1: number; z0: number; z1: number } {
+    const radius = c.kind === 'circle' ? c.r : Math.hypot(c.hx, c.hz);
+    return {
+      x0: Math.floor((c.x - radius) / CELL),
+      x1: Math.floor((c.x + radius) / CELL),
+      z0: Math.floor((c.z - radius) / CELL),
+      z1: Math.floor((c.z + radius) / CELL),
+    };
   }
 
   addWalkSurface(deck: DeckDef): void {
@@ -83,13 +113,10 @@ export class CollisionWorld {
     return this.tagged.has(tag);
   }
 
-  private insert(c: Collider, radius: number, tag?: object): void {
+  private insert(c: Collider, tag?: object): Collider {
     const entry: Entry = { c, stamp: -1, enabled: true };
     if (tag) this.tagged.set(tag, entry);
-    const x0 = Math.floor((c.x - radius) / CELL);
-    const x1 = Math.floor((c.x + radius) / CELL);
-    const z0 = Math.floor((c.z - radius) / CELL);
-    const z1 = Math.floor((c.z + radius) / CELL);
+    const { x0, x1, z0, z1 } = this.cellRange(c);
     for (let ix = x0; ix <= x1; ix++) {
       for (let iz = z0; iz <= z1; iz++) {
         const k = key(ix, iz);
@@ -99,6 +126,7 @@ export class CollisionWorld {
       }
     }
     this.count++;
+    return c;
   }
 
   /** Colliders whose cells overlap the circle (x, z, r). Returned array is reused. */

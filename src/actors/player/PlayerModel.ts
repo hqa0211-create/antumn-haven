@@ -52,8 +52,9 @@ type Piece = [
   PartTransform?,
 ];
 
-export type PlayerAction = 'chop' | 'mine' | 'till' | 'water' | 'gather' | 'cast' | 'hookset';
-export type HeldTool = 'axe' | 'pickaxe' | 'hoe' | 'wateringCan' | 'fishingRod';
+export type PlayerAction =
+  'chop' | 'mine' | 'till' | 'water' | 'gather' | 'cast' | 'hookset' | 'hammer';
+export type HeldTool = 'axe' | 'pickaxe' | 'hoe' | 'wateringCan' | 'fishingRod' | 'hammer';
 /**
  * How the fishing rod is held: carried upright (by the water, ready to cast), held out over the
  * water (line out), or fought with (a fish on; `tension` bends the tip down).
@@ -80,6 +81,7 @@ export class PlayerModel {
     hoe: new Group(),
     wateringCan: new Group(),
     fishingRod: new Group(),
+    hammer: new Group(),
   };
   /** The rod tip, where the fishing line starts. */
   private readonly rodTip = new Object3D();
@@ -283,6 +285,18 @@ export class PlayerModel {
         { pos: [0, -0.44, -0.07] },
       ],
       [new BoxGeometry(0.07, 0.09, 0.07), 0x5b5f66, { pos: [0, -0.44, 0.05] }],
+    ]);
+    this.add(this.tools.hammer, [
+      [new CylinderGeometry(0.022, 0.026, 0.42, 6), wood, { pos: [0, -0.14, 0] }],
+      [new BoxGeometry(0.08, 0.08, 0.2), 0x6b7078, { pos: [0, -0.36, -0.02] }],
+      [
+        new CylinderGeometry(0.045, 0.045, 0.04, 8),
+        0x8d939b,
+        {
+          pos: [0, -0.36, -0.13],
+          rot: [Math.PI / 2, 0, 0],
+        },
+      ],
     ]);
     this.add(this.tools.pickaxe, [
       [new CylinderGeometry(0.024, 0.028, 0.58, 6), wood, { pos: [0, -0.2, 0] }],
@@ -521,7 +535,7 @@ export class PlayerModel {
       const strike = a.impact / a.duration;
       const windEnd = strike * 0.72;
       // Tilling is a shorter, lighter swing than chopping or mining.
-      const top = a.kind === 'till' ? 2.5 : 3.35;
+      const top = a.kind === 'till' ? 2.5 : a.kind === 'hammer' ? 2.2 : 3.35;
       let arm: number;
       let lean: number;
       if (u < windEnd) {

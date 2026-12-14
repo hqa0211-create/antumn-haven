@@ -2,6 +2,7 @@ import { createRng, type Rng } from '../core/rng';
 import { samplePolyline, polylineLength } from '../core/math';
 import { fbm } from '../core/noise';
 import {
+  buildZoneAt,
   COTTAGE,
   GLADE_GATE_ROCKS,
   GLADE_POND,
@@ -144,7 +145,8 @@ export function scatterValley(hf: Heightfield): ValleyScatter {
     if (h < 0.5 || h > 12) return;
     const species = pickSpecies(rng, x, z, density);
     const scale = 0.85 + rng() * 0.5;
-    trees.push({ ...base(x, z, rng, scale, Math.floor(rng() * 3)), species });
+    const tree = { ...base(x, z, rng, scale, Math.floor(rng() * 3)), species };
+    if (!buildZoneAt(x, z, 1.5)) trees.push(tree);
   });
   // The glade's golden heart tree.
   trees.push({
@@ -165,7 +167,8 @@ export function scatterValley(hf: Heightfield): ValleyScatter {
     if (pathInfluence(x, z).edgeDistance < 1.2) return;
     const h = hf.sample(x, z);
     if (h < 0.35 || lakeEllipse(x, z) < 1.02) return;
-    rocks.push(base(x, z, rng, 0.45 + rng() * 0.75, Math.floor(rng() * 3)));
+    const rock = base(x, z, rng, 0.45 + rng() * 0.75, Math.floor(rng() * 3));
+    if (!buildZoneAt(x, z, 1)) rocks.push(rock);
   });
   {
     // Boulders along the river banks.
@@ -203,7 +206,8 @@ export function scatterValley(hf: Heightfield): ValleyScatter {
     if (pathInfluence(x, z).edgeDistance < 0.9) return;
     const h = hf.sample(x, z);
     if (h < 0.4 || h > MAX_WALK_HEIGHT + 3) return;
-    bushes.push(base(x, z, rng, 0.7 + rng() * 0.6, Math.floor(rng() * 3)));
+    const bush = base(x, z, rng, 0.7 + rng() * 0.6, Math.floor(rng() * 3));
+    if (!buildZoneAt(x, z, 0.8)) bushes.push(bush);
   });
   {
     const rng = createRng(WORLD_SEED + 91);
@@ -291,7 +295,8 @@ export function scatterValley(hf: Heightfield): ValleyScatter {
     if (h < 0.4 || h > MAX_WALK_HEIGHT - 0.5) return;
     if (trees.some((t) => Math.hypot(t.x - x, t.z - z) < treeRadius(t) + 0.6)) return;
     if (rocks.some((r) => Math.hypot(r.x - x, r.z - z) < 1.2 * r.scale + 0.4)) return;
-    branches.push(base(x, z, rng, 0.85 + rng() * 0.35, Math.floor(rng() * 2)));
+    const branch = base(x, z, rng, 0.85 + rng() * 0.35, Math.floor(rng() * 2));
+    if (!buildZoneAt(x, z, 0.5)) branches.push(branch);
   });
 
   return {

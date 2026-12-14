@@ -289,3 +289,43 @@ export function buildScarecrow(x: number, y: number, z: number): BufferGeometry 
     0.3,
   );
 }
+
+/** A survey stake with a ribbon, marking a corner of a building plot. */
+export function buildPlotStake(x: number, y: number, z: number, rotY: number): BufferGeometry {
+  return place(
+    mergeParts([
+      part(new BoxGeometry(0.08, 0.95, 0.08), 0xc9a06a, { pos: [0, 0.45, 0] }),
+      part(new ConeGeometry(0.06, 0.12, 4), 0xc9a06a, { pos: [0, -0.02, 0], rot: [Math.PI, 0, 0] }),
+      part(new BoxGeometry(0.1, 0.08, 0.1), 0xe8742a, { pos: [0, 0.82, 0] }),
+      part(new BoxGeometry(0.3, 0.12, 0.012), 0xe8742a, {
+        pos: [0.17, 0.76, 0],
+        rot: [0, 0, -0.35],
+      }),
+    ]),
+    x,
+    y,
+    z,
+    rotY,
+  );
+}
+
+/** A little sign by a building plot: a board with a painted house. */
+export function buildPlotSign(x: number, y: number, z: number, rotY: number): BufferGeometry {
+  return place(
+    mergeParts([
+      part(new BoxGeometry(0.1, 1.1, 0.1), DARK_WOOD, { pos: [-0.35, 0.55, 0] }),
+      part(new BoxGeometry(0.1, 1.1, 0.1), DARK_WOOD, { pos: [0.35, 0.55, 0] }),
+      part(new BoxGeometry(1.0, 0.55, 0.06), 0xb58149, { pos: [0, 0.9, 0.05] }),
+      part(new BoxGeometry(0.36, 0.2, 0.02), 0xf1e4c8, { pos: [0, 0.82, 0.09] }),
+      part(new ConeGeometry(0.28, 0.16, 4), 0xb84a2c, {
+        pos: [0, 1.0, 0.09],
+        rot: [0, Math.PI / 4, 0],
+        scale: [1, 1, 0.12],
+      }),
+    ]),
+    x,
+    y,
+    z,
+    rotY,
+  );
+}

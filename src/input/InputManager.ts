@@ -23,6 +23,17 @@ interface CameraPointer {
   dragged: boolean;
 }
 
+/**
+ * Lets the game claim a touch that lands on something draggable (the building preview): the
+ * finger then drags it instead of walking or turning the camera. Coordinates are in CSS pixels
+ * relative to the game element.
+ */
+export interface DragHandler {
+  begin(x: number, y: number): boolean;
+  move(x: number, y: number): void;
+  end(): void;
+}
+
 const TAP_MAX_MOVE = 10;
 const TAP_MAX_MS = 320;
 const JOYSTICK_ZONE = 0.42;
@@ -41,6 +52,10 @@ export class InputManager {
   /** The joystick touch, to tell a quick tap from the start of a walk. */
   private joyTap = { x: 0, y: 0, time: 0, moved: false };
   private readonly keys = new Set<string>();
+  private readonly pressed: string[] = [];
+  /** Set by the game while something can be dragged. */
+  dragHandler: DragHandler | null = null;
+  private drag: { id: number; x: number; y: number; time: number; moved: boolean } | null = null;
   private readonly base: HTMLDivElement;
   private readonly knob: HTMLDivElement;
   private readonly hint: HTMLDivElement;
@@ -106,6 +121,11 @@ export class InputManager {
     return z;
   }
 
+  /** Keys pressed (not auto-repeated) since the last call, by `KeyboardEvent.code`. */
+  consumeKeys(): readonly string[] {
+    return this.pressed.splice(0, this.pressed.length);
+  }
+
   consumeTaps(): readonly { x: number; y: number }[] {
     const t = this.taps.splice(0, this.taps.length);
     return t;
@@ -120,6 +140,18 @@ export class InputManager {
       this.el.setPointerCapture(e.pointerId);
     } catch {
       /* synthetic events in tests can't be captured */
+    }
+
+    if (this.drag === null && this.cameraPointers.size === 0 && this.dragHandler?.begin(lx, ly)) {
+      this.drag = {
+        id: e.pointerId,
+        x: e.clientX,
+        y: e.clientY,
+        time: performance.now(),
+        moved: false,
+      };
+      e.preventDefault();
+      return;
     }
 
     if (e.pointerType !== 'mouse' && this.joyId === null && lx < rect.width * JOYSTICK_ZONE) {
@@ -159,6 +191,13 @@ export class InputManager {
   };
 
   private readonly onMove = (e: PointerEvent): void => {
+    if (this.drag && e.pointerId === this.drag.id) {
+      const rect = this.el.getBoundingClientRect();
+      if (Math.hypot(e.clientX - this.drag.x, e.clientY - this.drag.y) > TAP_MAX_MOVE)
+        this.drag.moved = true;
+      if (this.drag.moved) this.dragHandler?.move(e.clientX - rect.left, e.clientY - rect.top);
+      return;
+    }
     if (e.pointerId === this.joyId) {
       const rect = this.el.getBoundingClientRect();
       if (Math.hypot(e.clientX - this.joyTap.x, e.clientY - this.joyTap.y) > TAP_MAX_MOVE)
@@ -188,6 +227,17 @@ export class InputManager {
 
   private readonly onUp = (e: Event): void => {
     const pe = e as PointerEvent;
+    if (this.drag && pe.pointerId === this.drag.id) {
+      const d = this.drag;
+      this.drag = null;
+      this.dragHandler?.end();
+      // A quick touch on the draggable thing is still a tap.
+      if (e.type === 'pointerup' && !d.moved && performance.now() - d.time < TAP_MAX_MS) {
+        const rect = this.el.getBoundingClientRect();
+        this.taps.push({ x: pe.clientX - rect.left, y: pe.clientY - rect.top });
+      }
+      return;
+    }
     if (pe.pointerId === this.joyId) {
       this.joyId = null;
       this.stick.x = this.stick.y = this.stick.magnitude = 0;
@@ -233,6 +283,7 @@ export class InputManager {
   private readonly onKeyDown = (e: KeyboardEvent): void => {
     if (e.target instanceof HTMLInputElement) return;
     if (e.code === 'Space') e.preventDefault();
+    if (!e.repeat) this.pressed.push(e.code);
     this.keys.add(e.code);
     if (/^(Key[WASD]|Arrow)/.test(e.code)) this.hasMoved = true;
   };
@@ -243,6 +294,7 @@ export class InputManager {
 
   private readonly onBlur = (): void => {
     this.keys.clear();
+    this.pressed.length = 0;
   };
 
   private updateStick(lx: number, ly: number): void {

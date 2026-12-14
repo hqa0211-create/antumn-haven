@@ -270,6 +270,45 @@ export const HAY_BALES: readonly (Vec2 & { rot: number })[] = [
   { x: 31.8, z: -7.6, rot: 0.1 },
 ];
 
+/**
+ * Designated building plots: open meadows by the farm where the player may build. Trees, rocks,
+ * bushes and branches never grow inside them (see `world/scatter.ts`), so they stay buildable.
+ * Axis-aligned rectangles; `x0..x1` × `z0..z1`.
+ */
+export interface BuildZone {
+  readonly id: string;
+  readonly name: string;
+  readonly x0: number;
+  readonly x1: number;
+  readonly z0: number;
+  readonly z1: number;
+}
+
+export const BUILD_ZONES: readonly BuildZone[] = [
+  { id: 'north-yard', name: 'North Yard', x0: 9, x1: 30.5, z0: -16, z1: -7 },
+  { id: 'lakeside-meadow', name: 'Lakeside Meadow', x0: 22, x1: 37, z0: 11, z1: 21 },
+  { id: 'cottage-garden', name: 'Cottage Garden', x0: -6, x1: 1.5, z0: -13, z1: -6.2 },
+];
+
+/** The building plot containing (x, z) (grown by `margin`), if any. */
+export function buildZoneAt(x: number, z: number, margin = 0): BuildZone | null {
+  for (const b of BUILD_ZONES)
+    if (x >= b.x0 - margin && x <= b.x1 + margin && z >= b.z0 - margin && z <= b.z1 + margin)
+      return b;
+  return null;
+}
+
+/** Where a plot's sign stands: just outside the corner nearest the cottage, facing out. */
+export function plotSign(zone: BuildZone): { x: number; z: number; rotY: number } {
+  const cx = (zone.x0 + zone.x1) / 2;
+  const cz = (zone.z0 + zone.z1) / 2;
+  const x = Math.abs(zone.x0 - COTTAGE.x) < Math.abs(zone.x1 - COTTAGE.x) ? zone.x0 : zone.x1;
+  const z = Math.abs(zone.z0 - COTTAGE.z) < Math.abs(zone.z1 - COTTAGE.z) ? zone.z0 : zone.z1;
+  const sx = x + Math.sign(x - cx) * 0.9;
+  const sz = z + Math.sign(z - cz) * 0.9;
+  return { x: sx, z: sz, rotY: Math.atan2(sx - cx, sz - cz) };
+}
+
 /** Rectangles kept clear of trees and rocks (buildings, yards, the farm). */
 export const CLEARINGS: readonly CircleArea[] = [
   ...RIVER_FISHING_SPOTS.map((s) => ({ x: s.bankX, z: s.bankZ, radius: 2.6 })),

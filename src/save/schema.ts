@@ -1,4 +1,5 @@
 import { FARM_STARTER_ITEMS, ITEMS } from '../data/items';
+import type { BuildingSave } from '../gameplay/building/building.save';
 import type { FarmSave } from '../gameplay/farming/farming.save';
 import type { FishingSave } from '../gameplay/fishing/fishing.save';
 import type { GatheringSave } from '../gameplay/gathering/gathering.save';
@@ -9,7 +10,7 @@ import type { InventorySave } from '../gameplay/inventory/inventory.save';
  * previous version, so old saves on players' devices always load.
  */
 
-export const SAVE_VERSION = 3;
+export const SAVE_VERSION = 4;
 
 export interface SaveData {
   readonly version: typeof SAVE_VERSION;
@@ -25,6 +26,8 @@ export interface SaveData {
   readonly selectedSeed: string | null;
   /** The fish journal (null = nothing caught yet). */
   readonly fishing: FishingSave | null;
+  /** Everything the player has built, and what's in the chests (null = nothing yet). */
+  readonly buildings: BuildingSave | null;
 }
 
 type Migration = (old: Record<string, unknown>) => Record<string, unknown>;
@@ -50,6 +53,15 @@ const MIGRATIONS: Readonly<Record<number, Migration>> = {
     const free = inventory.indexOf(null);
     if (!has && free >= 0) inventory[free] = { item: 'fishingRod', qty: 1 };
     return { ...old, version: 3, inventory, fishing: null };
+  },
+  // v3 → v4 (building): hand existing players a hammer; their farm has no structures yet.
+  3: (old) => {
+    const inventory = Array.isArray(old.inventory) ? [...(old.inventory as unknown[])] : [];
+    while (inventory.length < 24) inventory.push(null);
+    const has = inventory.some((s) => (s as { item?: unknown } | null)?.item === 'hammer');
+    const free = inventory.indexOf(null);
+    if (!has && free >= 0) inventory[free] = { item: 'hammer', qty: 1 };
+    return { ...old, version: 4, inventory, buildings: null };
   },
 };
 
@@ -91,6 +103,10 @@ export function migrateSave(raw: unknown): LoadResult {
       selectedSeed: typeof data.selectedSeed === 'string' ? data.selectedSeed : null,
       fishing:
         data.fishing && typeof data.fishing === 'object' ? (data.fishing as FishingSave) : null,
+      buildings:
+        data.buildings && typeof data.buildings === 'object'
+          ? (data.buildings as BuildingSave)
+          : null,
     },
   };
 }

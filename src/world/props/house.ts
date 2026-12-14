@@ -68,6 +68,17 @@ const STYLES: readonly HouseStyle[] = [
     log: false,
     wallHeight: 2.35,
   },
+  // 4: the player-built wooden house: honey logs, mossy roof, stone chimney.
+  {
+    wall: 0xc08a50,
+    wallAlt: 0xa87442,
+    beam: 0x5e3b22,
+    roof: 0x6f7d3c,
+    roofDark: 0x56622e,
+    door: 0x7a3b2a,
+    log: true,
+    wallHeight: 2.45,
+  },
 ];
 
 function gable(width: number, height: number, thickness: number): BufferGeometry {
@@ -218,9 +229,9 @@ export function buildHouse(def: HouseDef, groundY: number): HouseGeometry {
   });
 
   let chimney: [number, number, number] | null = null;
-  if (def.variant === 0) {
+  if (def.variant === 0 || def.variant === 4) {
     // Chimney.
-    const cx = W / 2 - 1.3;
+    const cx = W / 2 - (def.variant === 0 ? 1.3 : 1.0);
     const cz = -D / 4;
     solid.push(
       part(new BoxGeometry(0.75, 2.6, 0.75), 0x8a7f73, { pos: [cx, top + roofRise - 0.2, cz] }),
@@ -229,7 +240,8 @@ export function buildHouse(def: HouseDef, groundY: number): HouseGeometry {
       part(new BoxGeometry(0.9, 0.2, 0.9), 0x6e655b, { pos: [cx, top + roofRise + 1.15, cz] }),
     );
     chimney = [cx, top + roofRise + 1.3, cz];
-
+  }
+  if (def.variant === 0) {
     // Porch: deck, posts, little roof, steps, door lantern.
     const pz = D / 2 + 1.1;
     solid.push(part(new BoxGeometry(W * 0.78, 0.22, 2.2), 0x9b6a3e, { pos: [0, 0.32, pz] }));

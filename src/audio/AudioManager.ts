@@ -38,7 +38,15 @@ export type SfxName =
   | 'splash'
   | 'catch'
   | 'catchRare'
-  | 'escape';
+  | 'escape'
+  | 'select'
+  | 'rotate'
+  | 'place'
+  | 'hammer'
+  | 'buildDone'
+  | 'demolish'
+  | 'chestOpen'
+  | 'chestClose';
 
 type Ctx = AudioContext;
 
@@ -379,6 +387,68 @@ export class AudioManager {
         break;
       case 'open':
         this.tone({ dur: 0.08, wave: 'triangle', freq: 660, freqEnd: 880, gain: 0.07 });
+        break;
+      case 'select':
+        this.tone({ dur: 0.05, wave: 'triangle', freq: 1250 * v, gain: 0.05 * g });
+        this.noiseBurst({ dur: 0.02, type: 'bandpass', freq: 3200, q: 3, gain: 0.05 * g });
+        break;
+      case 'rotate':
+        // A wooden click-clack.
+        this.noiseBurst({ dur: 0.03, type: 'bandpass', freq: 1900 * v, q: 4, gain: 0.18 });
+        this.noiseBurst({
+          at: 0.06,
+          dur: 0.03,
+          type: 'bandpass',
+          freq: 1500 * v,
+          q: 4,
+          gain: 0.14,
+        });
+        break;
+      case 'place':
+        // Timber set down on the ground.
+        this.noiseBurst({ dur: 0.18, type: 'lowpass', freq: 380 * v, gain: 0.5 });
+        this.tone({ dur: 0.2, wave: 'sine', freq: 110 * v, freqEnd: 70, gain: 0.3 });
+        this.noiseBurst({ at: 0.02, dur: 0.12, type: 'bandpass', freq: 900, q: 1, gain: 0.12 });
+        break;
+      case 'hammer':
+        // A nail struck into wood: sharp knock and a short ring.
+        this.noiseBurst({ dur: 0.05, type: 'bandpass', freq: 2300 * v, q: 2.5, gain: 0.4 * g });
+        this.tone({ dur: 0.09, wave: 'triangle', freq: 420 * v, freqEnd: 300, gain: 0.22 * g });
+        this.tone({ dur: 0.16, wave: 'sine', freq: 2900 * v, gain: 0.035 * g });
+        break;
+      case 'buildDone':
+        [392, 523, 659, 784].forEach((f, i) =>
+          this.tone({ at: i * 0.07, dur: 0.26, wave: 'triangle', freq: f, gain: 0.08 }),
+        );
+        this.tone({ at: 0.3, dur: 0.6, wave: 'sine', freq: 1568, gain: 0.04, attack: 0.02 });
+        break;
+      case 'demolish':
+        this.noiseBurst({ dur: 0.5, type: 'lowpass', freq: 900 * v, freqEnd: 200, gain: 0.45 });
+        for (let i = 0; i < 4; i++)
+          this.noiseBurst({
+            at: 0.05 + i * 0.07,
+            dur: 0.05,
+            type: 'bandpass',
+            freq: (1400 - i * 180) * v,
+            q: 3,
+            gain: 0.18,
+          });
+        break;
+      case 'chestOpen':
+        // Creaky hinge, then the lid thumps back.
+        this.tone({
+          dur: 0.28,
+          wave: 'sawtooth',
+          freq: 240 * v,
+          freqEnd: 420,
+          gain: 0.04,
+          lowpass: 1400,
+        });
+        this.noiseBurst({ at: 0.26, dur: 0.1, type: 'lowpass', freq: 500, gain: 0.3 });
+        break;
+      case 'chestClose':
+        this.noiseBurst({ dur: 0.12, type: 'lowpass', freq: 420 * v, gain: 0.45 });
+        this.tone({ dur: 0.12, wave: 'sine', freq: 140, freqEnd: 90, gain: 0.25 });
         break;
       case 'close':
         this.tone({ dur: 0.08, wave: 'triangle', freq: 880, freqEnd: 600, gain: 0.06 });

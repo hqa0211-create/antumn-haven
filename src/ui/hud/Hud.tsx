@@ -6,7 +6,10 @@ import { ZONE_NAMES } from '../../world/zones';
 import type { NodeKind } from '../../data/gathering';
 import type { ItemId } from '../../data/items';
 import { countItem } from '../../gameplay/inventory/inventory.system';
+import { BuildIcon } from '../components/BuildIcon';
+import { ItemIcon } from '../components/ItemIcon';
 import { ActionButton, type ActionView } from './ActionButton';
+import { BuildBanner, BuildMenu, ChestPanel, PlacementBar, SelectionBar } from './BuildHud';
 import { FarmToolbar, PlotChip } from './FarmToolbar';
 import { CatchCardView, FishingCues, FishTapArea, JournalPanel } from './FishingHud';
 import { InventoryPanel } from './InventoryPanel';
@@ -48,22 +51,36 @@ export function Hud({ game, settings, onSettingsChange, onExit, onNewGame }: Hud
   const fishAction = fish.action.value;
   const fishStage = fish.stage.value;
   const card = fish.catchCard.value;
-  const action: ActionView | null =
-    focus === 'fish'
-      ? fishAction && {
-          icon: 'fishingRod',
-          verb: fishAction.verb,
+  const b = game.building;
+  const build = b.hud.value;
+  const building = build.kind !== 'off';
+  const chest = b.chest.value;
+  const snap = b.snap.value;
+  const hasHammer = slots.some((s) => s?.item === 'hammer');
+  const action: ActionView | null = building
+    ? null
+    : focus === 'chest'
+      ? {
+          icon: 'hammer',
+          node: <BuildIcon type="storageChest" size={50} />,
+          verb: chest ? 'Close' : 'Open',
           ready: true,
-          urgent: fishAction.urgent,
         }
-      : focus === 'farm'
-        ? farmAction && { icon: farmAction.icon, verb: farmAction.verb, ready: farmAction.ready }
-        : gatherTarget && {
-            icon: GATHER_ICON[gatherTarget.kind],
-            verb: gatherTarget.verb,
-            ready: gatherTarget.ready,
-            pips: { value: gatherTarget.hp, max: gatherTarget.maxHp },
-          };
+      : focus === 'fish'
+        ? fishAction && {
+            icon: 'fishingRod',
+            verb: fishAction.verb,
+            ready: true,
+            urgent: fishAction.urgent,
+          }
+        : focus === 'farm'
+          ? farmAction && { icon: farmAction.icon, verb: farmAction.verb, ready: farmAction.ready }
+          : gatherTarget && {
+              icon: GATHER_ICON[gatherTarget.kind],
+              verb: gatherTarget.verb,
+              ready: gatherTarget.ready,
+              pips: { value: gatherTarget.hp, max: gatherTarget.maxHp },
+            };
   const nearFarm = f.nearFarm.value;
   const plot = f.plot.value;
   const water = f.water.value;
@@ -102,6 +119,20 @@ export function Hud({ game, settings, onSettingsChange, onExit, onNewGame }: Hud
       <ResourceStrip slots={slots} onOpen={toggleInventory} />
 
       <div class="hud__top-right">
+        {hasHammer && !fish.active && (
+          <button
+            type="button"
+            class={`hud-btn ${building ? 'hud-btn--on' : ''}`}
+            aria-label={building ? 'Leave build mode' : 'Build'}
+            aria-pressed={building}
+            onClick={() => {
+              setPanel('none');
+              game.toggleBuild();
+            }}
+          >
+            <ItemIcon item="hammer" size={28} />
+          </button>
+        )}
         <button type="button" class="hud-btn" aria-label="Fish journal" onClick={toggleJournal}>
           <span class="hud-btn__icon hud-btn__icon--book" aria-hidden="true" />
         </button>
@@ -129,7 +160,7 @@ export function Hud({ game, settings, onSettingsChange, onExit, onNewGame }: Hud
         </div>
       )}
 
-      {!hasMoved && fishStage === 'idle' && (
+      {!hasMoved && fishStage === 'idle' && !building && (
         <div class="controls-hint">
           <span>
             <b>Left thumb</b> drag to walk
@@ -150,11 +181,14 @@ export function Hud({ game, settings, onSettingsChange, onExit, onNewGame }: Hud
             <b>By the lake or a river spot</b> cast, tap when the bobber dips, tap in the green to
             reel in
           </span>
+          <span>
+            <b>Hammer button</b> build houses, coops, chests, fences, lamps and furniture
+          </span>
         </div>
       )}
 
-      {nearFarm && plot && focus === 'farm' && <PlotChip plot={plot} />}
-      {seeds && !fish.active && (
+      {nearFarm && plot && focus === 'farm' && !building && <PlotChip plot={plot} />}
+      {seeds && !fish.active && !building && (
         <FarmToolbar
           showSeeds={onFarm}
           selected={selectedSeed}
@@ -165,7 +199,14 @@ export function Hud({ game, settings, onSettingsChange, onExit, onNewGame }: Hud
           onWater={() => game.pressWater()}
         />
       )}
-      <ActionButton action={action} onHold={(h) => game.setActionHeld(h)} />
+      {!building && <ActionButton action={action} onHold={(h) => game.setActionHeld(h)} />}
+      {building && <BuildBanner hud={build} />}
+      {build.kind === 'browse' && (
+        <BuildMenu building={b} slots={slots} onClose={() => game.toggleBuild()} />
+      )}
+      {build.kind === 'placing' && <PlacementBar hud={build} snap={snap} building={b} />}
+      {build.kind === 'selected' && <SelectionBar hud={build} building={b} />}
+      {chest && <ChestPanel view={chest} building={b} />}
       <Pickups pickups={g.pickups.value} notice={g.notice.value} />
       <FishingCues fishing={fish} />
       {card && <CatchCardView card={card} onClose={() => fish.dismissCard()} />}

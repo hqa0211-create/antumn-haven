@@ -4,7 +4,7 @@
 
 - **Writes:** one at a time. The previous save is kept as a backup.
 - **Schema:** versioned in `schema.ts`, with migrations so that old saves always load. A save from a newer version is never overwritten.
-- **Contents:** play time, player position, inventory, gathering state, the farm (plots, crops, the can's water), the chosen seed and the fish journal. Schema version 3; older saves migrate (version 1 gains the farming kit, version 2 a fishing rod). Each gameplay module provides its own `*.save.ts` serializer.
+- **Contents:** play time, player position, inventory, gathering state, the farm (plots, crops, the can's water), the chosen seed, the fish journal, and placed structures with the contents of every storage chest and the chosen grid. Schema version 4; older saves migrate (version 1 gains the farming kit, version 2 a fishing rod, version 3 a hammer). Each gameplay module provides its own `*.save.ts` serializer.
 - **Autosave:** `Game` saves shortly after progress, every 20 s while there is unsaved progress, and when the app is hidden or closed.
 
 Later: save slots and JSON export and import.

@@ -75,9 +75,13 @@ Every gameplay module has four parts: `*.state.ts` (data), `*.system.ts` (rules,
    - **2C. Fishing system** (requested ahead of Phase 7): rod, casting, bites, a timing-based
      catch, nine species with rarities, a fish journal. ← **in review**
    - Still to come: the day/night cycle and time module.
+   - **3. Building system** (requested ahead of the rest of Phases 3–5): build mode, placement
+     preview, grid snapping, rotation, building plots, costs, houses, coops, chests, fences,
+     lamps, furniture. ← **in review**
 3. Interaction, inventory, gathering: the parts not covered by 2A (more interactables, item use).
 4. Farming: the parts not covered by 2B (more crops, fertiliser, sprinklers, selling produce)
-5. Building & crafting (houses, fences, paths, furniture, storage)
+5. Building & crafting: the parts not covered by the Phase 3 building system (paths, crafting,
+   upgrades, house interiors)
 6. Animals & animal products
 7. Fishing: the parts not covered by 2C (bait and tackle, more waters, cooking and selling fish)
 8. World & exploration (forest, lake, village, hidden areas, NPCs, quests, economy)
@@ -330,3 +334,74 @@ farm's water button (shown on its own there) refills the watering can.
 
 **Saving.** Save version 3 adds the fish journal (per species: number caught and best size).
 Version 2 saves migrate: they keep everything and receive a fishing rod.
+
+## Phase 3: building
+
+**Build mode.** The hammer (new in the starting kit; older saves receive one) opens build mode
+from the hammer button at the top right (or B). A sheet of cards, grouped by tab, lists every
+buildable with its cost; costs the satchel can't cover are marked red.
+
+| Tab       | Pieces                                            |
+| --------- | ------------------------------------------------- |
+| Buildings | Wooden house, chicken coop, storage chest         |
+| Fences    | Fence, fence gate                                 |
+| Lights    | Lamp post, pumpkin lantern                        |
+| Furniture | Garden bench, picnic table, wooden chair, planter |
+
+**Placing.** Choosing a card shows a see-through preview a few steps ahead (pulled into the
+nearest building plot), with its footprint, a front arrow and a soft grid around it. Green means
+it fits; red says why not (outside a plot, too close to the water, uneven ground, something in
+the way, not enough materials). The camera tilts higher and follows the preview. Move it by
+dragging it with a finger, steering it with the left stick, or tapping the ground. The bottom
+bar has Cancel, turn left and right, the grid button, and Build (with the cost). Fences, lights
+and furniture stay selected after building, so a row is quick: each new fence starts where the
+last one ended. Houses and coops go back to the menu.
+
+**Grid.** Three settings, cycled by the grid button (or G): 1 m, ½ m, and Free. On a grid,
+turns are 45° steps, large pieces line their edges up with the grid lines, and thin ones (fences)
+centre on them. Free placement has no snapping and 15° turns. The choice is saved.
+
+**Building plots.** Building is allowed anywhere inside three plots: North Yard, Lakeside Meadow
+and Cottage Garden (`BUILD_ZONES` in `world/layout/valley.ts`). They are gentle ground, marked by
+corner stakes and a sign, kept clear of trees, rocks and bushes by the world scatter, and shown as
+a dashed outline while building.
+
+**Rules.** A piece must lie inside one plot, away from the water, on ground that doesn't vary by
+more than its step height, and must not overlap other structures (fence ends may meet at corners
+and junctions) or the world's colliders. The cost is checked before building and paid when it is
+built. Up to 400 structures.
+
+**Changing.** Tapping a structure in build mode selects it: Move (no cost), Turn (in place, if
+there is room), Open (chests), Take down (houses and coops ask to confirm). Taking a piece down
+refunds its full cost (whatever fits in the satchel); a chest must be empty first.
+
+**Storage chests.** 18 slots each. Tapping a chest outside build mode walks there and opens it
+(the action button also says Open next to one). Tap an item to move it across, or use Take all
+and Store all (tools stay in the satchel). Walking away closes it.
+
+**Life.** Pieces rise with a little overshoot while the player hammers, then chime with
+sparkles. Gates swing open as the player walks up, chest lids open, lamps and lanterns glow, and
+the coop's window is lit (ready for chickens in Phase 6).
+
+**Layers.**
+
+| Layer      | Files                                                                 | Job                                                                                                     |
+| ---------- | --------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------- |
+| Data       | `data/buildings.ts`                                                   | Buildables, categories, costs, footprints, colliders, step heights, build times, grid settings          |
+| Rules      | `gameplay/building/{building.state,building.system,building.save}.ts` | Footprints and overlap, snapping and turning, plots, placement checks, costs, chests; pure, unit-tested |
+| Controller | `gameplay/building/BuildingController.ts`                             | Modes (off → browse → placing → selected), confirm, cancel, move, turn, take down                       |
+| View       | `gameplay/building/{building.view,building.models}.ts`                | Instanced structures with moving parts, the preview, footprint frame, draped grid, plot outlines        |
+| Wiring     | `game/features/BuildingFeature.ts`                                    | Colliders, effects and sounds, the cursor and finger drag, chests, HUD signals                          |
+| HUD        | `ui/hud/BuildHud.tsx`, `ui/components/BuildIcon.tsx`                  | Banner, build menu, placement bar, selection bar, chest panel                                           |
+
+**Input.** `InputManager` has a drag handler: a finger that lands on the preview drags it,
+ahead of the joystick and the camera. While placing, the left stick moves the preview instead of
+the player, and the camera stays still while a finger drags. Keyboard: B build mode, R/T turn,
+G grid, Enter build, M move, Delete take down, Esc back.
+
+**Saving.** Save version 4 adds the placed structures (type, position, turn), the contents of
+every chest and the grid setting. Version 3 saves migrate: they keep everything and receive a
+hammer.
+
+**Decisions to review.** Houses are outside-only for now (no interiors). Furniture goes
+outdoors. Taking a piece down refunds everything. Building happens only on the three plots.

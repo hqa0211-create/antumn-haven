@@ -45,12 +45,13 @@ import { createTerrain } from '../world/terrain/TerrainMesh';
 import { Vegetation } from '../world/vegetation/Vegetation';
 import { createWater, type WaterHandle } from '../world/water/Water';
 import { type ZoneId, zoneAt } from '../world/zones';
+import { BuildingFeature } from './features/BuildingFeature';
 import { FarmingFeature } from './features/FarmingFeature';
 import { FishingFeature } from './features/FishingFeature';
 import { GatheringFeature } from './features/GatheringFeature';
 
 /** Which feature the action button drives. */
-export type ActionFocus = 'gather' | 'farm' | 'fish';
+export type ActionFocus = 'gather' | 'farm' | 'fish' | 'chest';
 
 export interface GameStats {
   fps: number;
@@ -116,6 +117,8 @@ export class Game {
   farming!: FarmingFeature;
   /** The fishing feature (rod, casting, catches, journal) — public for the HUD. */
   fishing!: FishingFeature;
+  /** The building feature (build mode, placed structures, chests) — public for the HUD. */
+  building!: BuildingFeature;
   private model!: PlayerModel;
   private marker!: Mesh;
   private adaptive!: AdaptiveResolution;
@@ -127,6 +130,8 @@ export class Game {
   private frames = 0;
   private zoneTimer = 0;
   private readonly focus = new Vector3();
+  private readonly cameraFocus = new Vector3();
+  private lastSlots: unknown = null;
   private readonly raycaster = new Raycaster();
   private readonly ndc = new Vector2();
   private disposed = false;
@@ -312,6 +317,26 @@ export class Game {
             say: (text) => this.gathering.say(text),
             inventoryChanged: () => this.gathering.refreshInventory(),
           });
+          this.building = new BuildingFeature({
+            scene: this.scene,
+            materials: this.materials,
+            player: this.player,
+            model: this.model,
+            rig: this.rig,
+            audio: this.audio,
+            particles: this.gathering.particles,
+            collision: this.collision,
+            inventory: this.gathering.controller.inventory,
+            save: this.saveData,
+            terrainHeight: (x, z) => this.heightfield.sample(x, z),
+            say: (text) => this.gathering.say(text),
+            inventoryChanged: () => this.gathering.refreshInventory(),
+          });
+          this.input.dragHandler = {
+            begin: (x, y) => this.building.placing && this.building.beginDrag(this.groundAt(x, y)),
+            move: (x, y) => this.building.moveDrag(this.groundAt(x, y)),
+            end: () => this.building.endDrag(),
+          };
           this.savedRevision = this.revision;
           this.resize();
           this.resizeObserver = new ResizeObserver(() => this.resize());
@@ -377,18 +402,34 @@ export class Game {
     // Casting, fighting a fish and landing it hold the player in place; while the line just
     // waits, walking away reels it in.
     const fishLocked = fish === 'casting' || fish === 'reeling' || fish === 'landing';
-    const k = fishLocked || (gather.busy && !steering) ? 0 : farm.busy ? (steering ? 0.45 : 0) : 1;
-    this.worldMove.x = (rx * stick.x + fx * stick.y) * k;
-    this.worldMove.z = (rz * stick.x + fz * stick.y) * k;
+    // While placing a building, the stick moves the preview instead of the player.
+    const placing = this.building.placing;
+    const building = this.building.active;
+    const k =
+      fishLocked || placing || (gather.busy && !steering)
+        ? 0
+        : farm.busy
+          ? steering
+            ? 0.45
+            : 0
+          : 1;
+    const mx = rx * stick.x + fx * stick.y;
+    const mz = rz * stick.x + fz * stick.y;
+    this.worldMove.x = mx * k;
+    this.worldMove.z = mz * k;
     this.player.step(dt, this.worldMove);
+    this.building.step(dt, placing ? { x: mx, z: mz } : { x: 0, z: 0 });
 
     const focus = this.pickFocus();
     if (focus !== this.actionFocus.value) this.actionFocus.value = focus;
     const key = this.input.actionKeyHeld;
     // Fishing acts once per press (keyboard: on key down); the others repeat while held.
-    if (key && !this.keyWasHeld && focus === 'fish') this.fishing.press();
+    if (key && !this.keyWasHeld && !building) {
+      if (focus === 'fish') this.fishing.press();
+      else if (focus === 'chest') this.building.pressChest();
+    }
     this.keyWasHeld = key;
-    const held = this.actionHeld || key;
+    const held = (this.actionHeld || key) && !building && focus !== 'chest';
     const fishing = this.fishing.active;
     this.gathering.step(
       dt,
@@ -412,6 +453,7 @@ export class Game {
     if (f.autoTile !== null) return 'farm';
     if (g.autoNode) return 'gather';
     if (fish.autoCast) return 'fish';
+    if (this.building.chestAhead.value !== null) return 'chest';
     if (f.target) return 'farm';
     if (g.target) return 'gather';
     // By the water: cast (the farm toolbar's water button still refills the can).
@@ -421,7 +463,12 @@ export class Game {
 
   /** All features' change counters (for autosave). */
   private get revision(): number {
-    return this.gathering.revision + this.farming.revision + this.fishing.revision;
+    return (
+      this.gathering.revision +
+      this.farming.revision +
+      this.fishing.revision +
+      this.building.revision
+    );
   }
 
   // ---------------------------------------------------------------- saving
@@ -445,12 +492,13 @@ export class Game {
       ...this.gathering.serialize(),
       ...this.farming.serialize(),
       ...this.fishing.serialize(),
+      ...this.building.serialize(),
     };
   }
 
   /** Writes the game to storage now. */
   save(): Promise<void> {
-    if (this.savingDisabled || !this.gathering || !this.farming || !this.fishing)
+    if (this.savingDisabled || !this.gathering || !this.farming || !this.fishing || !this.building)
       return Promise.resolve();
     this.savedRevision = this.revision;
     this.savedAtPlayTime = this.playTime;
@@ -470,14 +518,25 @@ export class Game {
 
   /** The HUD's action button (true while pressed). A press acts once; holding repeats. */
   setActionHeld(held: boolean): void {
-    if (!this.gathering || !this.farming || !this.fishing) return;
+    if (!this.gathering || !this.farming || !this.fishing || !this.building) return;
+    if (this.building.active) held = false;
     if (held && !this.actionHeld) {
       const focus = this.pickFocus();
-      if (focus === 'fish') this.fishing.press();
+      if (focus === 'chest') this.building.pressChest();
+      else if (focus === 'fish') this.fishing.press();
       else if (focus === 'farm') this.farming.press();
       else this.gathering.controller.press();
     }
     this.actionHeld = held;
+  }
+
+  /** The HUD's hammer button: open or close build mode. */
+  toggleBuild(): void {
+    if (!this.building || this.fishing.active) return;
+    this.gathering.controller.setAutoNode(null);
+    this.farming.controller.setAutoTile(null);
+    this.fishing.controller.setAutoCast(null);
+    this.building.toggle();
   }
 
   /** The fishing HUD's full-screen tap area (hook the bite, pull during the fight). */
@@ -513,14 +572,29 @@ export class Game {
     if (look.dx || look.dy) this.rig.rotate(look.dx, look.dy);
     const zoom = this.input.consumeZoom();
     if (zoom !== 1) this.rig.zoom(zoom);
+    for (const code of this.input.consumeKeys()) this.handleKey(code);
+    // The open chest shows the bag: keep it current.
+    const slots = this.gathering.inventorySlots.value;
+    if (slots !== this.lastSlots) {
+      this.lastSlots = slots;
+      this.building.inventoryUpdated();
+    }
 
     this.syncPlayerView(alpha, dt);
-    this.rig.update(dt, this.focus);
+    // While placing, the camera follows the building preview.
+    const cursor = this.building.cursor;
+    if (cursor) {
+      // Hold still while a finger drags the preview (else the ground slides under the finger).
+      if (!this.building.dragging)
+        this.cameraFocus.set(cursor.x, this.collision.groundHeight(cursor.x, cursor.z), cursor.z);
+      this.rig.update(dt, this.cameraFocus);
+    } else this.rig.update(dt, this.focus);
     this.env.follow(this.focus, this.camera.position);
     this.vegetation.update(this.camera.position, this.focus);
     this.gathering.update(dt);
     this.farming.update(dt, this.playTime);
     this.fishing.update(dt);
+    this.building.update(dt);
     this.leaves.update(this.focus);
     this.smoke.update(this.time);
     this.props.rowboat.position.y = -0.12 + Math.sin(this.time * 1.3) * 0.04;
@@ -568,6 +642,28 @@ export class Game {
     }
   }
 
+  /** Keyboard shortcuts (development and hardware keyboards). */
+  private handleKey(code: string): void {
+    const b = this.building;
+    if (code === 'KeyB') return this.toggleBuild();
+    if (!b.active) return;
+    if (code === 'Escape') b.cancel();
+    else if (code === 'KeyR') b.rotate(1);
+    else if (code === 'KeyT') b.rotate(-1);
+    else if (code === 'KeyG') b.cycleSnap();
+    else if (code === 'Enter') b.confirm();
+    else if (code === 'KeyM') b.startMove();
+    else if (code === 'Delete' || code === 'Backspace') b.removeSelected();
+  }
+
+  /** The ground point under a screen position (CSS pixels), if any. */
+  private groundAt(sx: number, sy: number): Vector3 | null {
+    const el = this.renderer.domElement;
+    this.ndc.set((sx / el.clientWidth) * 2 - 1, -(sy / el.clientHeight) * 2 + 1);
+    this.raycaster.setFromCamera(this.ndc, this.camera);
+    return this.groundHit(this.raycaster.ray.origin, this.raycaster.ray.direction);
+  }
+
   /** Screen tap → find the ground point under it → walk there. */
   private handleTap(sx: number, sy: number): void {
     const el = this.renderer.domElement;
@@ -580,6 +676,19 @@ export class Game {
       return;
     }
     const hit = this.groundHit(origin, direction);
+    // Build mode: move the preview, or pick a structure (tapping open ground walks there).
+    if (this.building.active) {
+      const handled = this.building.handleTap(this.raycaster, hit);
+      if (!handled && hit && !this.building.placing) this.player.moveTo(hit.x, hit.z);
+      return;
+    }
+    // Tapping a storage chest walks there and opens it.
+    if (this.building.handleTap(this.raycaster, hit)) {
+      this.gathering.controller.setAutoNode(null);
+      this.farming.controller.setAutoTile(null);
+      this.fishing.controller.setAutoCast(null);
+      return;
+    }
     // Tapping a tree, rock, branch or berry bush walks there and works it.
     const groundT = hit ? hit.distanceTo(origin) : null;
     // Tapping the water (the ray meets the surface before the lake or river bed): cast there.
@@ -708,6 +817,7 @@ export class Game {
       gathering: this.gathering,
       farming: this.farming,
       fishing: this.fishing,
+      building: this.building,
       scene: this.scene,
       camera: this.camera,
       model: this.model,
@@ -730,10 +840,12 @@ export class Game {
   dispose(): void {
     if (this.disposed) return;
     this.disposed = true;
-    if (this.gathering && this.farming && this.fishing && this.saves) void this.save();
+    if (this.gathering && this.farming && this.fishing && this.building && this.saves)
+      void this.save();
     this.loop?.stop();
     document.removeEventListener('visibilitychange', this.onVisibility);
     window.removeEventListener('pagehide', this.onPageHide);
+    this.building?.dispose();
     this.fishing?.dispose();
     this.farming?.dispose();
     this.gathering?.dispose();

@@ -1,9 +1,12 @@
+import type { ComponentChildren } from 'preact';
 import type { ItemId } from '../../data/items';
 import { ItemIcon } from '../components/ItemIcon';
 
 /** What the action button shows: an icon, a verb and (optionally) hit points left. */
 export interface ActionView {
   readonly icon: ItemId;
+  /** Drawn instead of the item icon (e.g. a storage chest). */
+  readonly node?: ComponentChildren;
   readonly verb: string;
   /** False if it can't happen right now (missing tool or seeds, empty can, full bag). */
   readonly ready: boolean;
@@ -44,7 +47,11 @@ export function ActionButton({ action, onHold }: ActionButtonProps) {
         onLostPointerCapture={release}
         onContextMenu={(e) => e.preventDefault()}
       >
-        {action ? <ItemIcon item={action.icon} size={46} /> : <span class="action-btn__idle" />}
+        {action ? (
+          (action.node ?? <ItemIcon item={action.icon} size={46} />)
+        ) : (
+          <span class="action-btn__idle" />
+        )}
       </button>
       <span class="action__label">{action ? action.verb : ''}</span>
       {pips && (

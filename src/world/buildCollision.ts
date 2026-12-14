@@ -1,6 +1,8 @@
 import { CollisionWorld } from './collision';
 import {
+  BUILD_ZONES,
   BRIDGE,
+  plotSign,
   COTTAGE,
   DOCK,
   FARM,
@@ -69,6 +71,10 @@ export function buildCollision(hf: Heightfield, scatter: ValleyScatter): Collisi
     const c = Math.cos(s.facing);
     const n = Math.sin(s.facing);
     world.addCircle(s.bankX - 0.95 * c - 0.7 * n, s.bankZ + 0.95 * n - 0.7 * c, 0.15);
+  }
+  for (const zone of BUILD_ZONES) {
+    const sign = plotSign(zone);
+    world.addBox(sign.x, sign.z, 0.48, 0.1, sign.rotY);
   }
   for (const b of HAY_BALES) world.addCircle(b.x, b.z, 0.75);
 

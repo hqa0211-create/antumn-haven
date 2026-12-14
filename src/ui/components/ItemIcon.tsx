@@ -193,6 +193,23 @@ const ICONS: Record<ItemId, preact.JSX.Element> = {
       <rect x="24" y="23.4" width="4" height="2" rx="1" fill="#f6f1e6" />
     </g>
   ),
+  hammer: (
+    <g>
+      <path d="M9 28 L19.5 11" stroke="#a87444" stroke-width="3.2" stroke-linecap="round" />
+      <path d="M9 28 L12 23" stroke="#7a5232" stroke-width="3.6" stroke-linecap="round" />
+      <path d="M13 6 L25 13.5 L22 18.5 L10 11 Z" fill="#7d838c" />
+      <path d="M13 6 L25 13.5 L24 15 L12 7.6 Z" fill="#a9b0b8" />
+      <rect
+        x="23"
+        y="12"
+        width="4.6"
+        height="6.6"
+        rx="1"
+        fill="#5b6068"
+        transform="rotate(32 25 15)"
+      />
+    </g>
+  ),
   carrotSeeds: seedPacket('carrot', '#ee7a25'),
   potatoSeeds: seedPacket('potato', '#a77b45'),
   pumpkinSeeds: seedPacket('pumpkin', '#d9611c'),

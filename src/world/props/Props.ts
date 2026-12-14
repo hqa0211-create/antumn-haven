@@ -1,7 +1,9 @@
 import { type BufferGeometry, Group, Mesh } from 'three';
 import type { WorldMaterials } from '../../render/materials';
 import {
+  BUILD_ZONES,
   BRIDGE,
+  plotSign,
   COTTAGE,
   DOCK,
   FARM,
@@ -24,6 +26,8 @@ import {
   buildFishingLanding,
   buildHayBale,
   buildLantern,
+  buildPlotSign,
+  buildPlotStake,
   buildRainBarrel,
   buildRowboat,
   buildScarecrow,
@@ -76,6 +80,20 @@ export function createProps(hf: Heightfield, materials: WorldMaterials): PropsHa
   solid.push(buildRainBarrel(RAIN_BARREL.x, ground(RAIN_BARREL.x, RAIN_BARREL.z), RAIN_BARREL.z));
   for (const s of RIVER_FISHING_SPOTS)
     solid.push(buildFishingLanding(s.bankX, ground(s.bankX, s.bankZ), s.bankZ, s.facing));
+  // Building plots: a stake at each corner and a sign by the corner nearest the cottage.
+  for (const zone of BUILD_ZONES) {
+    const corners = [
+      { x: zone.x0 - 0.25, z: zone.z0 - 0.25 },
+      { x: zone.x1 + 0.25, z: zone.z0 - 0.25 },
+      { x: zone.x1 + 0.25, z: zone.z1 + 0.25 },
+      { x: zone.x0 - 0.25, z: zone.z1 + 0.25 },
+    ];
+    corners.forEach((c, i) =>
+      solid.push(buildPlotStake(c.x, ground(c.x, c.z), c.z, (i * Math.PI) / 2 + 0.6)),
+    );
+    const sign = plotSign(zone);
+    solid.push(buildPlotSign(sign.x, ground(sign.x, sign.z), sign.z, sign.rotY));
+  }
   solid.push(buildScarecrow(SCARECROW.x, ground(SCARECROW.x, SCARECROW.z), SCARECROW.z));
 
   // Farm: fence (gate gap facing the cottage) + furrows.

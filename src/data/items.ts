@@ -18,11 +18,15 @@ export type ItemId =
   | 'hoe'
   | 'wateringCan'
   | 'fishingRod'
+  | 'hammer'
   | CropId
   | SeedId
   | FishId;
 export type ItemCategory = 'resource' | 'food' | 'tool' | 'seed' | 'crop' | 'fish';
-export type ToolId = Extract<ItemId, 'axe' | 'pickaxe' | 'hoe' | 'wateringCan' | 'fishingRod'>;
+export type ToolId = Extract<
+  ItemId,
+  'axe' | 'pickaxe' | 'hoe' | 'wateringCan' | 'fishingRod' | 'hammer'
+>;
 
 export interface ItemDef {
   readonly id: ItemId;
@@ -97,6 +101,13 @@ export const ITEMS: Readonly<Record<ItemId, ItemDef>> = {
     stack: 1,
     description: 'Cast from the lake shore, the dock or the river fishing spots.',
   },
+  hammer: {
+    id: 'hammer',
+    name: 'Hammer',
+    category: 'tool',
+    stack: 1,
+    description: 'Builds houses, coops, chests, fences, lamps and furniture on the building plots.',
+  },
   ...fishItems(),
   ...cropItems('carrot', 'Carrot', 'Crunchy and sweet.', 'Plant in tilled soil. Ready quickly.'),
   ...cropItems('potato', 'Potato', 'Earthy and filling.', 'Seed potatoes for tilled soil.'),
@@ -148,6 +159,7 @@ export const STARTING_ITEMS: readonly { item: ItemId; qty: number }[] = [
   { item: 'pickaxe', qty: 1 },
   ...FARM_STARTER_ITEMS(),
   { item: 'fishingRod', qty: 1 },
+  { item: 'hammer', qty: 1 },
 ];
 
 /** The farming kit (also given to players whose save predates farming). */
