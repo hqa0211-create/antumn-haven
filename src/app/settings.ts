@@ -4,9 +4,10 @@ import { QUALITY_LEVELS, type QualitySetting } from '../render/quality';
 export interface Settings {
   quality: QualitySetting;
   showStats: boolean;
+  sound: boolean;
 }
 
-export const DEFAULT_SETTINGS: Settings = { quality: 'auto', showStats: false };
+export const DEFAULT_SETTINGS: Settings = { quality: 'auto', showStats: false, sound: true };
 const KEY = 'autumn-haven:settings';
 
 export function parseSettings(raw: string | null): Settings {
@@ -19,7 +20,8 @@ export function parseSettings(raw: string | null): Settings {
         : DEFAULT_SETTINGS.quality;
     const showStats =
       typeof data.showStats === 'boolean' ? data.showStats : DEFAULT_SETTINGS.showStats;
-    return { quality, showStats };
+    const sound = typeof data.sound === 'boolean' ? data.sound : DEFAULT_SETTINGS.sound;
+    return { quality, showStats, sound };
   } catch {
     return { ...DEFAULT_SETTINGS };
   }

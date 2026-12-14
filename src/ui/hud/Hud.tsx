@@ -3,12 +3,17 @@ import type { Settings } from '../../app/settings';
 import type { Game } from '../../game/Game';
 import { QUALITY_LEVELS, QUALITY_PRESETS, type QualitySetting } from '../../render/quality';
 import { ZONE_NAMES } from '../../world/zones';
+import { ActionButton } from './ActionButton';
+import { InventoryPanel } from './InventoryPanel';
+import { Pickups } from './Pickups';
+import { ResourceStrip } from './ResourceStrip';
 
 export interface HudProps {
   readonly game: Game;
   readonly settings: Settings;
   readonly onSettingsChange: (s: Settings) => void;
   readonly onExit: () => void;
+  readonly onNewGame: () => void;
 }
 
 const QUALITY_OPTIONS: readonly { value: QualitySetting; label: string }[] = [
@@ -17,11 +22,16 @@ const QUALITY_OPTIONS: readonly { value: QualitySetting; label: string }[] = [
 ];
 
 /** In-game overlay: area name, controls hint, settings, performance stats. */
-export function Hud({ game, settings, onSettingsChange, onExit }: HudProps) {
+export function Hud({ game, settings, onSettingsChange, onExit, onNewGame }: HudProps) {
   const zone = game.zone.value;
   const stats = game.stats.value;
   const hasMoved = game.hasMoved.value;
-  const [open, setOpen] = useState(false);
+  const g = game.gathering;
+  const slots = g.inventorySlots.value;
+  const [panel, setPanel] = useState<'none' | 'settings' | 'inventory'>('none');
+  const [confirmReset, setConfirmReset] = useState(false);
+  const open = panel === 'settings';
+  const toggleInventory = () => setPanel((p) => (p === 'inventory' ? 'none' : 'inventory'));
   const [banner, setBanner] = useState(true);
 
   // Show the area name for a few seconds whenever it changes.
@@ -40,12 +50,17 @@ export function Hud({ game, settings, onSettingsChange, onExit }: HudProps) {
         {ZONE_NAMES[zone]}
       </div>
 
+      <ResourceStrip slots={slots} onOpen={toggleInventory} />
+
       <div class="hud__top-right">
+        <button type="button" class="hud-btn" aria-label="Satchel" onClick={toggleInventory}>
+          <span class="hud-btn__icon hud-btn__icon--bag" aria-hidden="true" />
+        </button>
         <button
           type="button"
           class="hud-btn"
           aria-label="Settings"
-          onClick={() => setOpen((v) => !v)}
+          onClick={() => setPanel(open ? 'none' : 'settings')}
         >
           <span class="hud-btn__icon hud-btn__icon--gear" aria-hidden="true" />
         </button>
@@ -73,14 +88,22 @@ export function Hud({ game, settings, onSettingsChange, onExit }: HudProps) {
           <span>
             <b>Tap</b> the ground to walk there
           </span>
+          <span>
+            <b>Action button</b> chop · mine · pick up (or tap a tree or rock)
+          </span>
         </div>
       )}
+
+      <ActionButton target={g.target.value} onHold={(h) => game.setActionHeld(h)} />
+      <Pickups pickups={g.pickups.value} notice={g.notice.value} />
+
+      {panel === 'inventory' && <InventoryPanel slots={slots} onClose={() => setPanel('none')} />}
 
       {open && (
         <div class="settings-panel" role="dialog" aria-label="Settings" data-allow-scroll>
           <header>
             <strong>Settings</strong>
-            <button type="button" class="btn btn--small" onClick={() => setOpen(false)}>
+            <button type="button" class="btn btn--small" onClick={() => setPanel('none')}>
               Close
             </button>
           </header>
@@ -107,6 +130,35 @@ export function Hud({ game, settings, onSettingsChange, onExit }: HudProps) {
             />
             Show performance stats
           </label>
+          <label class="toggle">
+            <input
+              type="checkbox"
+              checked={settings.sound}
+              onChange={(e) => update({ sound: e.currentTarget.checked })}
+            />
+            Sound effects
+          </label>
+          {confirmReset ? (
+            <div class="confirm">
+              <p>Start over? Your satchel and the valley will be reset.</p>
+              <div class="confirm__row">
+                <button type="button" class="btn btn--small" onClick={() => setConfirmReset(false)}>
+                  Keep playing
+                </button>
+                <button type="button" class="btn btn--small btn--danger" onClick={onNewGame}>
+                  Start over
+                </button>
+              </div>
+            </div>
+          ) : (
+            <button
+              type="button"
+              class="btn btn--ghost settings-panel__exit"
+              onClick={() => setConfirmReset(true)}
+            >
+              Start a new game
+            </button>
+          )}
           <button type="button" class="btn btn--ghost settings-panel__exit" onClick={onExit}>
             Back to title
           </button>

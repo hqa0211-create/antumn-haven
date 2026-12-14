@@ -44,7 +44,18 @@ const C = {
   mouth: 0x8a3a2a,
 };
 
-type Piece = [BufferGeometry, number, PartTransform?];
+type Piece = [
+  BufferGeometry,
+  number | ((x: number, y: number, z: number) => number),
+  PartTransform?,
+];
+
+export type PlayerAction = 'chop' | 'mine' | 'gather';
+export type HeldTool = 'axe' | 'pickaxe';
+
+const easeOut = (t: number): number => 1 - (1 - t) * (1 - t);
+const easeIn = (t: number): number => t * t;
+const span = (u: number, a: number, b: number): number => clamp((u - a) / (b - a), 0, 1);
 
 export class PlayerModel {
   readonly root = new Group();
@@ -56,13 +67,20 @@ export class PlayerModel {
   private readonly legR = new Group();
   private readonly pom = new Group();
   private readonly scarfTail = new Group();
+  private readonly tools: Record<HeldTool, Group> = { axe: new Group(), pickaxe: new Group() };
+  private action: { kind: PlayerAction; t: number; duration: number; impact: number } | null = null;
+  /** Seconds the tool stays in hand after the last action. */
+  private toolTimer = 0;
   private readonly material = new MeshLambertMaterial({ vertexColors: true });
+  /**
+   * Drawn only where something in front hides the player (depth test "greater"). It must be
+   * opaque and draw after the world but before the player itself: drawn after the player, it
+   * would also show wherever one body part hides another.
+   */
   private readonly silhouette = new MeshBasicMaterial({
-    color: 0xffd79a,
+    color: 0xf0c27e,
     depthFunc: GreaterDepth,
     depthWrite: false,
-    transparent: true,
-    opacity: 0.55,
   });
   private readonly geometries: BufferGeometry[] = [];
 
@@ -82,10 +100,10 @@ export class PlayerModel {
     this.geometries.push(geo);
     const mesh = new Mesh(geo, this.material);
     mesh.castShadow = true;
-    // The silhouette is transparent, so it draws after all opaque geometry (player included)
-    // and only shows where something nearer hides the player.
+    mesh.renderOrder = 2;
     const ghost = new Mesh(geo, this.silhouette);
-    ghost.renderOrder = 10;
+    ghost.name = 'silhouette';
+    ghost.renderOrder = 1;
     group.add(ghost, mesh);
   }
 
@@ -210,12 +228,69 @@ export class PlayerModel {
     }
     this.add(head, face);
 
+    this.buildTools();
+
     this.pom.position.set(0, 0.4, -0.07);
     head.add(this.pom);
     this.add(this.pom, [
       [new SphereGeometry(0.075, 10, 8), C.pom],
       [new ConeGeometry(0.03, 0.06, 6), C.beanieRib, { pos: [0, -0.06, 0] }],
     ]);
+  }
+
+  /**
+   * Tools hang from the right hand. Handles run down the arm's axis (local -y); heads face
+   * local -z, the direction the hand travels during a downward strike.
+   */
+  private buildTools(): void {
+    const wood = 0x9a6a3e;
+    for (const tool of Object.values(this.tools)) {
+      tool.position.set(0, -0.27, 0);
+      // Angled forward a little: clears the ground at rest, meets the target on the strike.
+      tool.rotation.x = -0.4;
+      tool.visible = false;
+      this.armR.add(tool);
+    }
+    const handle: Piece = [
+      new CylinderGeometry(0.024, 0.028, 0.58, 6),
+      wood,
+      { pos: [0, -0.2, 0] },
+    ];
+    this.add(this.tools.axe, [
+      handle,
+      [
+        new BoxGeometry(0.045, 0.14, 0.2),
+        (_x, _y, z) => (z < -0.075 ? 0xeef1f4 : 0xa9afb8),
+        { pos: [0, -0.44, -0.07] },
+      ],
+      [new BoxGeometry(0.07, 0.09, 0.07), 0x5b5f66, { pos: [0, -0.44, 0.05] }],
+    ]);
+    this.add(this.tools.pickaxe, [
+      [new CylinderGeometry(0.024, 0.028, 0.58, 6), wood, { pos: [0, -0.2, 0] }],
+      [
+        new ConeGeometry(0.035, 0.24, 6),
+        0x9aa0a8,
+        { pos: [0, -0.47, -0.13], rot: [-Math.PI / 2 - 0.25, 0, 0] },
+      ],
+      [
+        new ConeGeometry(0.03, 0.16, 6),
+        0x9aa0a8,
+        { pos: [0, -0.47, 0.09], rot: [Math.PI / 2 + 0.25, 0, 0] },
+      ],
+      [new BoxGeometry(0.07, 0.08, 0.08), 0x5b5f66, { pos: [0, -0.47, 0] }],
+    ]);
+  }
+
+  /** Starts a chop/mine swing or a crouching pick-up. `tool` appears in the hand. */
+  playAction(kind: PlayerAction, duration: number, impact: number, tool: HeldTool | null): void {
+    this.action = { kind, t: 0, duration, impact };
+    this.tools.axe.visible = tool === 'axe';
+    this.tools.pickaxe.visible = tool === 'pickaxe';
+    this.toolTimer = tool ? 3 : 0;
+  }
+
+  get acting(): boolean {
+    return this.action !== null;
   }
 
   /**
@@ -263,6 +338,71 @@ export class PlayerModel {
     this.pom.rotation.z = c * 0.12 * w;
     this.scarfTail.rotation.x = -0.15 - 0.55 * w - Math.abs(s) * 0.2 * w - 0.3 * run;
     this.scarfTail.rotation.z = Math.sin(this.time * 3 + 1) * 0.1;
+
+    this.body.rotation.y = 0;
+    this.applyAction(dt);
+    if (!this.action && this.toolTimer > 0) {
+      this.toolTimer -= dt;
+      if (this.toolTimer <= 0 || w > 0.3) {
+        this.tools.axe.visible = this.tools.pickaxe.visible = false;
+        this.toolTimer = 0;
+      }
+    }
+  }
+
+  private applyAction(dt: number): void {
+    const a = this.action;
+    if (!a) return;
+    a.t += dt;
+    const u = Math.min(a.t / a.duration, 1);
+    if (a.kind === 'gather') {
+      const k = Math.sin(Math.PI * u);
+      this.body.position.y -= 0.16 * k;
+      this.body.rotation.x += 0.5 * k;
+      this.armL.rotation.x = this.armR.rotation.x = -1.2 * k;
+      this.armL.rotation.z = -0.12 + 0.25 * k;
+      this.armR.rotation.z = 0.12 - 0.25 * k;
+      this.head.rotation.x += 0.25 * k;
+    } else {
+      const strike = a.impact / a.duration;
+      const windEnd = strike * 0.72;
+      let arm: number;
+      let lean: number;
+      if (u < windEnd) {
+        const k = easeOut(span(u, 0, windEnd));
+        arm = -3.35 * k;
+        lean = -0.14 * k;
+      } else if (u < strike) {
+        const k = easeIn(span(u, windEnd, strike));
+        arm = -3.35 + (3.35 - 0.75) * k;
+        lean = -0.14 + 0.44 * k;
+      } else {
+        const k = span(u, strike + 0.08, 1);
+        const e = k * k * (3 - 2 * k);
+        arm = -0.75 * (1 - e);
+        lean = 0.3 * (1 - e);
+      }
+      this.armR.rotation.x = arm;
+      this.armL.rotation.x = arm * 0.85;
+      // Both hands come together on the handle.
+      const grip = Math.min(-arm / 1.2, 1);
+      this.armR.rotation.z = 0.12 - 0.3 * grip;
+      this.armL.rotation.z = -0.12 + 0.42 * grip;
+      this.body.rotation.x += lean;
+      this.head.rotation.x -= lean * 0.4;
+      if (a.kind === 'chop') {
+        // A bit of a sideways, diagonal chop: twist into the swing.
+        this.body.rotation.y =
+          u < strike
+            ? 0.32 * Math.sin((u / strike) * Math.PI * 0.5)
+            : 0.32 * (1 - span(u, strike, 1));
+        this.armR.rotation.y = -0.35 * grip;
+      }
+    }
+    if (u >= 1) {
+      this.action = null;
+      this.armR.rotation.y = 0;
+    }
   }
 
   dispose(): void {

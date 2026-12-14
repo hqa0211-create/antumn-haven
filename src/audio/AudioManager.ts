@@ -1,0 +1,253 @@
+/**
+ * Sound effects synthesised with Web Audio: no audio files to download, tiny, and each play is
+ * slightly varied so repeated chops don't sound mechanical. Placeholder sounds until real
+ * recordings arrive in the audio pass; the `play(name)` API stays the same.
+ *
+ * iOS only allows audio after a user gesture: the context is created and resumed on the first
+ * touch or key press (and again after the app returns from the background).
+ */
+
+export type SfxName =
+  | 'swing'
+  | 'chop'
+  | 'treeCreak'
+  | 'treeLand'
+  | 'stone'
+  | 'stoneBreak'
+  | 'pickup'
+  | 'berries'
+  | 'twig'
+  | 'deny'
+  | 'respawn'
+  | 'open'
+  | 'close';
+
+type Ctx = AudioContext;
+
+interface NoiseOpts {
+  readonly at?: number;
+  readonly dur: number;
+  readonly type: BiquadFilterType;
+  readonly freq: number;
+  readonly freqEnd?: number;
+  readonly q?: number;
+  readonly gain: number;
+  readonly attack?: number;
+}
+
+interface ToneOpts {
+  readonly at?: number;
+  readonly dur: number;
+  readonly wave: OscillatorType;
+  readonly freq: number;
+  readonly freqEnd?: number;
+  readonly gain: number;
+  readonly attack?: number;
+  readonly lowpass?: number;
+}
+
+export class AudioManager {
+  private ctx: Ctx | null = null;
+  private master: GainNode | null = null;
+  private noise: AudioBuffer | null = null;
+  private enabled = true;
+  private volume = 0.8;
+
+  constructor() {
+    window.addEventListener('pointerdown', this.unlock, { capture: true });
+    window.addEventListener('keydown', this.unlock, { capture: true });
+    document.addEventListener('visibilitychange', this.onVisibility);
+  }
+
+  setEnabled(on: boolean): void {
+    this.enabled = on;
+    if (this.master) this.master.gain.value = on ? this.volume : 0;
+  }
+
+  /** Creates/resumes the audio context; must run inside a user gesture on iOS. */
+  readonly unlock = (): void => {
+    try {
+      if (!this.ctx) {
+        const AC =
+          window.AudioContext ??
+          (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
+        if (!AC) return;
+        this.ctx = new AC();
+        this.master = this.ctx.createGain();
+        this.master.gain.value = this.enabled ? this.volume : 0;
+        this.master.connect(this.ctx.destination);
+        const len = Math.floor(this.ctx.sampleRate * 1);
+        this.noise = this.ctx.createBuffer(1, len, this.ctx.sampleRate);
+        const data = this.noise.getChannelData(0);
+        for (let i = 0; i < len; i++) data[i] = Math.random() * 2 - 1;
+      }
+      if (this.ctx.state !== 'running') void this.ctx.resume();
+    } catch {
+      /* audio is optional */
+    }
+  };
+
+  private readonly onVisibility = (): void => {
+    if (!this.ctx) return;
+    if (document.hidden) void this.ctx.suspend();
+    else void this.ctx.resume();
+  };
+
+  play(name: SfxName, intensity = 1): void {
+    const ctx = this.ctx;
+    if (!ctx || !this.enabled || ctx.state !== 'running') return;
+    const v = 1 + (Math.random() - 0.5) * 0.12; // ±6 % pitch variation
+    const g = intensity;
+    switch (name) {
+      case 'swing':
+        this.noiseBurst({
+          dur: 0.17,
+          type: 'bandpass',
+          freq: 450 * v,
+          freqEnd: 1900 * v,
+          q: 1.1,
+          gain: 0.1 * g,
+          attack: 0.06,
+        });
+        break;
+      case 'chop':
+        this.noiseBurst({ dur: 0.08, type: 'bandpass', freq: 1150 * v, q: 1.4, gain: 0.55 * g });
+        this.noiseBurst({ dur: 0.05, type: 'lowpass', freq: 420, gain: 0.45 * g });
+        this.tone({ dur: 0.13, wave: 'triangle', freq: 200 * v, freqEnd: 105, gain: 0.4 * g });
+        break;
+      case 'treeCreak':
+        this.tone({
+          dur: 0.95,
+          wave: 'sawtooth',
+          freq: 92 * v,
+          freqEnd: 58,
+          gain: 0.09,
+          attack: 0.15,
+          lowpass: 520,
+        });
+        this.tone({
+          at: 0.25,
+          dur: 0.6,
+          wave: 'sawtooth',
+          freq: 130 * v,
+          freqEnd: 84,
+          gain: 0.05,
+          attack: 0.1,
+          lowpass: 700,
+        });
+        break;
+      case 'treeLand':
+        this.noiseBurst({ dur: 0.6, type: 'lowpass', freq: 280, gain: 0.75, attack: 0.004 });
+        this.tone({ dur: 0.55, wave: 'sine', freq: 72, freqEnd: 38, gain: 0.6 });
+        this.noiseBurst({
+          at: 0.03,
+          dur: 0.75,
+          type: 'highpass',
+          freq: 3200,
+          gain: 0.08,
+          attack: 0.05,
+        });
+        break;
+      case 'stone':
+        this.noiseBurst({ dur: 0.035, type: 'highpass', freq: 2400, gain: 0.4 * g });
+        for (const [f, d] of [
+          [1240, 0.2],
+          [1870, 0.14],
+          [2710, 0.09],
+        ] as const)
+          this.tone({ dur: d, wave: 'sine', freq: f * v, gain: 0.11 * g });
+        break;
+      case 'stoneBreak':
+        this.noiseBurst({ dur: 0.32, type: 'bandpass', freq: 850 * v, q: 0.7, gain: 0.5 });
+        this.noiseBurst({ at: 0.06, dur: 0.25, type: 'highpass', freq: 2600, gain: 0.12 });
+        this.tone({ dur: 0.25, wave: 'sine', freq: 110, freqEnd: 60, gain: 0.3 });
+        break;
+      case 'pickup':
+        this.tone({ dur: 0.13, wave: 'triangle', freq: 880 * v, gain: 0.12 });
+        this.tone({ at: 0.075, dur: 0.18, wave: 'triangle', freq: 1320 * v, gain: 0.1 });
+        break;
+      case 'berries':
+        this.tone({ dur: 0.07, wave: 'sine', freq: 520 * v, freqEnd: 920 * v, gain: 0.22 });
+        this.tone({
+          at: 0.06,
+          dur: 0.07,
+          wave: 'sine',
+          freq: 600 * v,
+          freqEnd: 1050 * v,
+          gain: 0.18,
+        });
+        break;
+      case 'twig':
+        this.noiseBurst({ dur: 0.05, type: 'bandpass', freq: 2600 * v, q: 2, gain: 0.3 });
+        this.noiseBurst({ at: 0.04, dur: 0.12, type: 'highpass', freq: 4000, gain: 0.08 });
+        break;
+      case 'deny':
+        this.tone({ dur: 0.08, wave: 'square', freq: 196, gain: 0.05, lowpass: 900 });
+        this.tone({ at: 0.1, dur: 0.12, wave: 'square', freq: 147, gain: 0.05, lowpass: 900 });
+        break;
+      case 'respawn':
+        this.tone({ dur: 0.45, wave: 'sine', freq: 1568 * v, gain: 0.04, attack: 0.02 });
+        this.tone({ at: 0.08, dur: 0.5, wave: 'sine', freq: 2093 * v, gain: 0.03, attack: 0.02 });
+        break;
+      case 'open':
+        this.tone({ dur: 0.08, wave: 'triangle', freq: 660, freqEnd: 880, gain: 0.07 });
+        break;
+      case 'close':
+        this.tone({ dur: 0.08, wave: 'triangle', freq: 880, freqEnd: 600, gain: 0.06 });
+        break;
+    }
+  }
+
+  private envelope(gain: GainNode, t0: number, peak: number, attack: number, dur: number): void {
+    const p = gain.gain;
+    p.setValueAtTime(0.0001, t0);
+    p.exponentialRampToValueAtTime(Math.max(peak, 0.0002), t0 + attack);
+    p.exponentialRampToValueAtTime(0.0001, t0 + dur);
+  }
+
+  private noiseBurst(o: NoiseOpts): void {
+    const ctx = this.ctx!;
+    const t0 = ctx.currentTime + (o.at ?? 0);
+    const src = ctx.createBufferSource();
+    src.buffer = this.noise;
+    src.playbackRate.value = 0.9 + Math.random() * 0.2;
+    const filter = ctx.createBiquadFilter();
+    filter.type = o.type;
+    filter.frequency.setValueAtTime(o.freq, t0);
+    if (o.freqEnd) filter.frequency.exponentialRampToValueAtTime(o.freqEnd, t0 + o.dur);
+    filter.Q.value = o.q ?? 0.8;
+    const gain = ctx.createGain();
+    this.envelope(gain, t0, o.gain, o.attack ?? 0.003, o.dur);
+    src.connect(filter).connect(gain).connect(this.master!);
+    src.start(t0, Math.random() * 0.5, o.dur + 0.05);
+  }
+
+  private tone(o: ToneOpts): void {
+    const ctx = this.ctx!;
+    const t0 = ctx.currentTime + (o.at ?? 0);
+    const osc = ctx.createOscillator();
+    osc.type = o.wave;
+    osc.frequency.setValueAtTime(o.freq, t0);
+    if (o.freqEnd) osc.frequency.exponentialRampToValueAtTime(o.freqEnd, t0 + o.dur);
+    const gain = ctx.createGain();
+    this.envelope(gain, t0, o.gain, o.attack ?? 0.004, o.dur);
+    let node: AudioNode = osc;
+    if (o.lowpass) {
+      const f = ctx.createBiquadFilter();
+      f.type = 'lowpass';
+      f.frequency.value = o.lowpass;
+      node = osc.connect(f);
+    }
+    node.connect(gain).connect(this.master!);
+    osc.start(t0);
+    osc.stop(t0 + o.dur + 0.05);
+  }
+
+  dispose(): void {
+    window.removeEventListener('pointerdown', this.unlock, { capture: true });
+    window.removeEventListener('keydown', this.unlock, { capture: true });
+    document.removeEventListener('visibilitychange', this.onVisibility);
+    void this.ctx?.close();
+    this.ctx = null;
+  }
+}

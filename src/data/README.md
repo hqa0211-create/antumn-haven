@@ -1,3 +1,3 @@
 # src/data
 
-(Phase 3+) Typed, data-driven definitions: items, crops, tools, buildings, animals, fish, recipes, loot tables.
+Typed, data-driven definitions. Now: `items.ts` (items, stack sizes, starting kit) and `gathering.ts` (node types, tools, hit points, drops, respawn times). Later: crops, buildings, animals, fish, recipes, loot tables.

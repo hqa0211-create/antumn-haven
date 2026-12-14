@@ -38,6 +38,7 @@ export function GameScreen({ capabilities, settings, onSettingsChange, onExit }:
         instance = await Game.create({
           container: el,
           quality: settings.quality,
+          sound: settings.sound,
           device: {
             isIPad: capabilities?.isIPad ?? false,
             isTouch: capabilities?.isTouch ?? false,
@@ -78,11 +79,27 @@ export function GameScreen({ capabilities, settings, onSettingsChange, onExit }:
     game?.setQuality(settings.quality);
   }, [game, settings.quality]);
 
+  useEffect(() => {
+    game?.setSound(settings.sound);
+  }, [game, settings.sound]);
+
+  const newGame = async () => {
+    if (!game) return;
+    await game.resetProgress();
+    location.reload();
+  };
+
   return (
     <div class="game-screen">
       <div class="game-surface" ref={surface} />
       {game && phase.kind === 'ready' && (
-        <Hud game={game} settings={settings} onSettingsChange={onSettingsChange} onExit={onExit} />
+        <Hud
+          game={game}
+          settings={settings}
+          onSettingsChange={onSettingsChange}
+          onExit={onExit}
+          onNewGame={() => void newGame()}
+        />
       )}
       {phase.kind === 'loading' && (
         <div class="game-overlay game-overlay--loading">

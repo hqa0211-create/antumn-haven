@@ -17,6 +17,7 @@ import {
 } from 'three';
 import { PlayerController } from '../actors/player/PlayerController';
 import { PlayerModel } from '../actors/player/PlayerModel';
+import { AudioManager } from '../audio/AudioManager';
 import { CameraRig } from '../camera/CameraRig';
 import { type BootStep, runBootSteps } from '../core/boot';
 import { GameLoop } from '../core/GameLoop';
@@ -34,14 +35,17 @@ import type { CollisionWorld } from '../world/collision';
 import { ChimneySmoke } from '../world/effects/ChimneySmoke';
 import { FallingLeaves } from '../world/effects/FallingLeaves';
 import { COTTAGE, SPAWN } from '../world/layout/valley';
+import { SaveManager } from '../save/SaveManager';
+import { SAVE_VERSION, type SaveData } from '../save/schema';
 import { createProps, type PropsHandle } from '../world/props/Props';
-import { scatterValley } from '../world/scatter';
+import { scatterValley, type ValleyScatter } from '../world/scatter';
 import { Environment, PALETTE, SUN_DIRECTION } from '../world/sky/Environment';
 import { Heightfield } from '../world/terrain/heightfield';
 import { createTerrain } from '../world/terrain/TerrainMesh';
 import { Vegetation } from '../world/vegetation/Vegetation';
 import { createWater, type WaterHandle } from '../world/water/Water';
 import { type ZoneId, zoneAt } from '../world/zones';
+import { GatheringFeature } from './features/GatheringFeature';
 
 export interface GameStats {
   fps: number;
@@ -55,6 +59,7 @@ export interface GameStats {
 export interface GameOptions {
   readonly container: HTMLElement;
   readonly quality: QualitySetting;
+  readonly sound: boolean;
   readonly device: DeviceHints;
   readonly onProgress?: (progress: number, label: string) => void;
   readonly onContextLost?: () => void;
@@ -94,6 +99,12 @@ export class Game {
   private smoke!: ChimneySmoke;
   private leaves!: FallingLeaves;
   private player!: PlayerController;
+  private scatter!: ValleyScatter;
+  private audio!: AudioManager;
+  private saves!: SaveManager;
+  private saveData: SaveData | null = null;
+  /** The gathering feature (inventory, resources, tools) — public for the HUD. */
+  gathering!: GatheringFeature;
   private model!: PlayerModel;
   private marker!: Mesh;
   private adaptive!: AdaptiveResolution;
@@ -108,6 +119,12 @@ export class Game {
   private readonly raycaster = new Raycaster();
   private readonly ndc = new Vector2();
   private disposed = false;
+  /** Seconds of play (drives respawns); saved. */
+  private playTime = 0;
+  private saveTimer = 0;
+  private savedRevision = -1;
+  private savedAtPlayTime = 0;
+  private savingDisabled = false;
 
   private constructor(private readonly opts: GameOptions) {
     this.quality = resolveQuality(opts.quality, opts.device);
@@ -123,6 +140,20 @@ export class Game {
     const { container } = this.opts;
     const q = this.quality;
     const steps: BootStep[] = [
+      {
+        id: 'save',
+        label: 'Opening your satchel',
+        run: async () => {
+          this.saves = await SaveManager.open();
+          const loaded = await this.saves.load();
+          if (loaded.kind === 'ok') {
+            this.saveData = loaded.data;
+            this.playTime = loaded.data.playTime;
+          }
+          this.audio = new AudioManager();
+          this.audio.setEnabled(this.opts.sound);
+        },
+      },
       {
         id: 'renderer',
         label: 'Lighting the lanterns',
@@ -171,6 +202,7 @@ export class Game {
         weight: 3,
         run: () => {
           const scatter = scatterValley(this.heightfield);
+          this.scatter = scatter;
           this.collision = buildCollision(this.heightfield, scatter);
           this.vegetation = new Vegetation(scatter, this.materials, q);
           this.scene.add(this.vegetation.group);
@@ -193,11 +225,19 @@ export class Game {
         id: 'player',
         label: 'Waking up',
         run: () => {
+          // Resume where the player left off (if that spot is still standable).
+          const saved = this.saveData?.player;
+          const resume =
+            saved &&
+            Number.isFinite(saved.x) &&
+            Number.isFinite(saved.z) &&
+            this.collision.isWalkable(saved.x, saved.z) &&
+            !this.collision.overlaps(saved.x, saved.z, 0.35);
           this.player = new PlayerController(
             this.collision,
-            SPAWN.x,
-            SPAWN.z,
-            Math.atan2(SPAWN.x - COTTAGE.x, SPAWN.z - COTTAGE.z),
+            resume ? saved.x : SPAWN.x,
+            resume ? saved.z : SPAWN.z,
+            resume ? saved.yaw : Math.atan2(SPAWN.x - COTTAGE.x, SPAWN.z - COTTAGE.z),
           );
           this.model = new PlayerModel();
           this.scene.add(this.model.root);
@@ -214,6 +254,21 @@ export class Game {
           this.scene.add(this.marker);
           this.rig = new CameraRig(this.camera);
           this.input = new InputManager(container);
+          this.gathering = new GatheringFeature({
+            scene: this.scene,
+            camera: this.camera,
+            scatter: this.scatter,
+            vegetation: this.vegetation,
+            materials: this.materials,
+            collision: this.collision,
+            player: this.player,
+            model: this.model,
+            rig: this.rig,
+            audio: this.audio,
+            save: this.saveData,
+            viewport: () => ({ width: container.clientWidth, height: container.clientHeight }),
+          });
+          this.savedRevision = this.gathering.revision;
           this.resize();
           this.resizeObserver = new ResizeObserver(() => this.resize());
           this.resizeObserver.observe(container);
@@ -255,7 +310,10 @@ export class Game {
       (alpha, dt) => this.render(alpha, dt),
     );
     document.addEventListener('visibilitychange', this.onVisibility);
+    window.addEventListener('pagehide', this.onPageHide);
     this.loop.start();
+    // First save right away, so a new game exists on disk with its starting tools.
+    if (!this.saveData) void this.save();
   }
 
   // ---------------------------------------------------------------- simulation
@@ -263,11 +321,63 @@ export class Game {
   private readonly worldMove = { x: 0, z: 0 };
 
   private step(dt: number): void {
+    this.playTime += dt;
     const stick = this.input.readMove();
+    const steering = stick.magnitude > 0.25;
     const { fx, fz, rx, rz } = this.rig.groundAxes();
-    this.worldMove.x = rx * stick.x + fx * stick.y;
-    this.worldMove.z = rz * stick.x + fz * stick.y;
+    // Stand still while swinging, unless the player clearly steers away.
+    const k = this.gathering.controller.busy && !steering ? 0 : 1;
+    this.worldMove.x = (rx * stick.x + fx * stick.y) * k;
+    this.worldMove.z = (rz * stick.x + fz * stick.y) * k;
     this.player.step(dt, this.worldMove);
+    this.gathering.step(dt, this.playTime, steering, this.input.actionKeyHeld);
+    this.autosave(dt);
+  }
+
+  // ---------------------------------------------------------------- saving
+
+  /** Saves 1.5 s after progress, and every 20 s if the player has moved or played on. */
+  private autosave(dt: number): void {
+    this.saveTimer += dt;
+    const changed = this.gathering.revision !== this.savedRevision;
+    if ((changed && this.saveTimer > 1.5) || this.saveTimer > 20) {
+      if (changed || this.playTime - this.savedAtPlayTime > 19) void this.save();
+      this.saveTimer = 0;
+    }
+  }
+
+  private snapshot(): SaveData {
+    return {
+      version: SAVE_VERSION,
+      savedAt: Date.now(),
+      playTime: this.playTime,
+      player: { x: this.player.x, z: this.player.z, yaw: this.player.yaw },
+      ...this.gathering.serialize(),
+    };
+  }
+
+  /** Writes the game to storage now. */
+  save(): Promise<void> {
+    if (this.savingDisabled || !this.gathering) return Promise.resolve();
+    this.savedRevision = this.gathering.revision;
+    this.savedAtPlayTime = this.playTime;
+    this.saveTimer = 0;
+    return this.saves.save(this.snapshot());
+  }
+
+  /** Deletes the save and starts over (the caller reloads the game). */
+  async resetProgress(): Promise<void> {
+    this.savingDisabled = true;
+    await this.saves.clear();
+  }
+
+  setSound(on: boolean): void {
+    this.audio?.setEnabled(on);
+  }
+
+  /** The HUD's action button. */
+  setActionHeld(held: boolean): void {
+    this.gathering?.setActionHeld(held);
   }
 
   // ---------------------------------------------------------------- rendering
@@ -298,6 +408,7 @@ export class Game {
     this.rig.update(dt, this.focus);
     this.env.follow(this.focus, this.camera.position);
     this.vegetation.update(this.camera.position, this.focus);
+    this.gathering.update(dt);
     this.leaves.update(this.focus);
     this.smoke.update(this.time);
     this.props.rowboat.position.y = -0.12 + Math.sin(this.time * 1.3) * 0.04;
@@ -350,8 +461,15 @@ export class Game {
     const el = this.renderer.domElement;
     this.ndc.set((sx / el.clientWidth) * 2 - 1, -(sy / el.clientHeight) * 2 + 1);
     this.raycaster.setFromCamera(this.ndc, this.camera);
-    const hit = this.groundHit(this.raycaster.ray.origin, this.raycaster.ray.direction);
-    if (hit) this.player.moveTo(hit.x, hit.z);
+    const { origin, direction } = this.raycaster.ray;
+    const hit = this.groundHit(origin, direction);
+    // Tapping a tree, rock, branch or berry bush walks there and works it.
+    const groundT = hit ? hit.distanceTo(origin) : null;
+    if (this.gathering.handleTap(origin, direction, groundT)) return;
+    if (hit) {
+      this.gathering.controller.setAutoNode(null);
+      this.player.moveTo(hit.x, hit.z);
+    }
   }
 
   /** Ray-marches the heightfield (cheaper than raycasting the terrain mesh). */
@@ -416,8 +534,14 @@ export class Game {
   }
 
   private readonly onVisibility = (): void => {
-    if (document.hidden) this.loop.stop();
-    else this.loop.start();
+    if (document.hidden) {
+      this.loop.stop();
+      void this.save();
+    } else this.loop.start();
+  };
+
+  private readonly onPageHide = (): void => {
+    void this.save();
   };
 
   private readonly onContextLost = (e: Event): void => {
@@ -428,11 +552,25 @@ export class Game {
 
   /** For automated tests and the debug overlay. */
   get debug() {
+    // eslint-disable-next-line @typescript-eslint/no-this-alias
+    const self = this;
     return {
       player: this.player,
       rig: this.rig,
       collision: this.collision,
       renderer: this.renderer,
+      gathering: this.gathering,
+      scene: this.scene,
+      camera: this.camera,
+      model: this.model,
+      loop: this.loop,
+      save: () => this.save(),
+      get playTime() {
+        return self.playTime;
+      },
+      setPlayTime: (t: number) => {
+        this.playTime = t;
+      },
       teleport: (x: number, z: number) => {
         this.player.x = this.player.prevX = x;
         this.player.z = this.player.prevZ = z;
@@ -444,8 +582,12 @@ export class Game {
   dispose(): void {
     if (this.disposed) return;
     this.disposed = true;
+    if (this.gathering && this.saves) void this.save();
     this.loop?.stop();
     document.removeEventListener('visibilitychange', this.onVisibility);
+    window.removeEventListener('pagehide', this.onPageHide);
+    this.gathering?.dispose();
+    this.audio?.dispose();
     this.resizeObserver?.disconnect();
     this.input?.dispose();
     this.vegetation?.dispose();

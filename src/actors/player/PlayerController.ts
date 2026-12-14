@@ -35,6 +35,7 @@ export class PlayerController {
   private vx = 0;
   private vz = 0;
   private target: Vec2 | null = null;
+  private face: Vec2 | null = null;
   private stuckTimer = 0;
   private readonly out: Vec2 = { x: 0, z: 0 };
 
@@ -62,6 +63,11 @@ export class PlayerController {
 
   cancelMoveTo(): void {
     this.target = null;
+  }
+
+  /** Turn to look at a point while standing still (e.g. while chopping). */
+  faceToward(x: number, z: number): void {
+    this.face = { x, z };
   }
 
   step(dt: number, input: MoveInput): void {
@@ -124,9 +130,16 @@ export class PlayerController {
       const before = this.yaw;
       this.yaw = wrapAngle(dampAngle(this.yaw, desired, 12, dt));
       this.turnRate = wrapAngle(this.yaw - before) / dt;
+    } else if (this.face) {
+      const desired = Math.atan2(this.face.x - this.x, this.face.z - this.z);
+      const before = this.yaw;
+      this.yaw = wrapAngle(dampAngle(this.yaw, desired, 16, dt));
+      this.turnRate = wrapAngle(this.yaw - before) / dt;
+      if (Math.abs(wrapAngle(desired - this.yaw)) < 0.02) this.face = null;
     } else {
       this.turnRate = damp(this.turnRate, 0, 8, dt);
     }
+    if (mag > 0.05) this.face = null;
 
     // Follow the ground smoothly (small steps onto decks, slopes).
     const g = this.world.groundHeight(this.x, this.z);

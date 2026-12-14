@@ -38,6 +38,7 @@ export type Collider = CircleCollider | BoxCollider;
 interface Entry {
   readonly c: Collider;
   stamp: number;
+  enabled: boolean;
 }
 
 const CELL = 4;
@@ -49,6 +50,8 @@ export class CollisionWorld {
   private readonly scratch: Entry[] = [];
   private stamp = 0;
   private count = 0;
+  /** Colliders registered with a tag (e.g. a tree's scatter instance) can be switched off. */
+  private readonly tagged = new Map<object, Entry>();
 
   constructor(private readonly ground: Heightfield) {}
 
@@ -56,8 +59,8 @@ export class CollisionWorld {
     return this.count;
   }
 
-  addCircle(x: number, z: number, r: number): void {
-    this.insert({ kind: 'circle', x, z, r }, r);
+  addCircle(x: number, z: number, r: number, tag?: object): void {
+    this.insert({ kind: 'circle', x, z, r }, r, tag);
   }
 
   addBox(x: number, z: number, hx: number, hz: number, rotY: number): void {
@@ -68,8 +71,21 @@ export class CollisionWorld {
     this.decks.push(deck);
   }
 
-  private insert(c: Collider, radius: number): void {
-    const entry: Entry = { c, stamp: -1 };
+  /** Enables or disables the collider registered with `tag`. Returns false if none. */
+  setEnabled(tag: object, enabled: boolean): boolean {
+    const e = this.tagged.get(tag);
+    if (!e) return false;
+    e.enabled = enabled;
+    return true;
+  }
+
+  hasCollider(tag: object): boolean {
+    return this.tagged.has(tag);
+  }
+
+  private insert(c: Collider, radius: number, tag?: object): void {
+    const entry: Entry = { c, stamp: -1, enabled: true };
+    if (tag) this.tagged.set(tag, entry);
     const x0 = Math.floor((c.x - radius) / CELL);
     const x1 = Math.floor((c.x + radius) / CELL);
     const z0 = Math.floor((c.z - radius) / CELL);
@@ -99,7 +115,7 @@ export class CollisionWorld {
         const list = this.cells.get(key(ix, iz));
         if (!list) continue;
         for (const e of list) {
-          if (e.stamp === this.stamp) continue;
+          if (e.stamp === this.stamp || !e.enabled) continue;
           e.stamp = this.stamp;
           out.push(e);
         }

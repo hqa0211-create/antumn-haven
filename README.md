@@ -6,9 +6,10 @@ landscape, touch-first, installable as a PWA.
 Stack: TypeScript · Vite · Three.js (WebGL2) · Preact · IndexedDB · Workbox PWA.
 See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for the design and roadmap.
 
-> Status: **Phase 1 (3D world foundation)**. A playable 3D autumn valley: farm, forest, lake,
-> village and a hidden glade, with touch controls and three quality presets. Farming, inventory
-> and the other gameplay systems come in later phases (see the roadmap).
+> Status: **Phase 2A (resource gathering)**, built on the Phase 1 3D valley. Chop trees and mine
+> rocks with an axe and a pickaxe, collect branches and wild berries. Everything goes into a
+> satchel that is saved on the device. Farming, building and the other systems come in later
+> phases (see the roadmap).
 
 ## Scripts
 

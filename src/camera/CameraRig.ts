@@ -25,6 +25,9 @@ export class CameraRig {
   private readonly focus = new Vector3();
   private readonly look = new Vector3();
   private initialised = false;
+  /** Screen-shake energy (0..1), decays quickly. */
+  private trauma = 0;
+  private shakeTime = 0;
 
   constructor(readonly camera: PerspectiveCamera) {}
 
@@ -76,7 +79,22 @@ export class CameraRig {
       this.focus.z + Math.cos(this.yaw) * horizontal,
     );
     this.look.set(this.focus.x, this.focus.y + 0.9, this.focus.z);
+    if (this.trauma > 0) {
+      // Smooth pseudo-random shake (squared falloff feels punchy but short).
+      this.shakeTime += dt;
+      const a = this.trauma * this.trauma * 0.16;
+      const t = this.shakeTime * 32;
+      this.camera.position.x += Math.sin(t * 1.1) * a;
+      this.camera.position.y += Math.sin(t * 1.7 + 1.3) * a;
+      this.camera.position.z += Math.sin(t * 0.9 + 2.1) * a;
+      this.trauma = Math.max(0, this.trauma - dt * 2.2);
+    }
     this.camera.lookAt(this.look);
+  }
+
+  /** Adds a short camera shake (0..1), e.g. when a tree hits the ground. */
+  shake(amount: number): void {
+    this.trauma = Math.min(1, this.trauma + amount);
   }
 
   get focusPoint(): Vector3 {

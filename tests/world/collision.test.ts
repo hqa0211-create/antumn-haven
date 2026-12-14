@@ -24,3 +24,15 @@ describe('collision', () => {
     expect(out.x).toBeGreaterThan(x + 0.2);
   });
 });
+
+describe('switchable colliders', () => {
+  it('a disabled collider no longer blocks', () => {
+    const world = new CollisionWorld(new Heightfield());
+    const tag = {};
+    world.addCircle(SPAWN.x, SPAWN.z + 2, 0.5, tag);
+    expect(world.overlaps(SPAWN.x, SPAWN.z + 2, 0.35)).toBe(true);
+    expect(world.setEnabled(tag, false)).toBe(true);
+    expect(world.overlaps(SPAWN.x, SPAWN.z + 2, 0.35)).toBe(false);
+    expect(world.setEnabled({}, false)).toBe(false);
+  });
+});

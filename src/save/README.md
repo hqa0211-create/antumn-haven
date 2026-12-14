@@ -1,3 +1,10 @@
 # src/save
 
-(Phase 2) SaveManager: IndexedDB store, save slots, schema versions and migrations, autosave on lifecycle events, JSON export/import.
+`SaveManager` stores the game in IndexedDB. It falls back to localStorage, or to memory for the session, if IndexedDB is not available.
+
+- **Writes:** one at a time. The previous save is kept as a backup.
+- **Schema:** versioned in `schema.ts`, with migrations so that old saves always load. A save from a newer version is never overwritten.
+- **Contents:** play time, player position, inventory and gathering state. Each gameplay module provides its own `*.save.ts` serializer.
+- **Autosave:** `Game` saves shortly after progress, every 20 s while there is unsaved progress, and when the app is hidden or closed.
+
+Later: save slots and JSON export and import.

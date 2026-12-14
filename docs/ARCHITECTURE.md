@@ -67,7 +67,11 @@ Every gameplay module has four parts: `*.state.ts` (data), `*.system.ts` (rules,
    iPad (renderer, quality presets, terrain, camera, joystick). Visual quality and stability on
    the device come first; tree counts and 60 FPS are not fixed acceptance gates. ← **in review**
 2. Core architecture & save system
-3. Interaction, inventory, gathering
+   - **2A. Resource gathering** (requested ahead of the rest of Phases 2–3): the IndexedDB save
+     system, inventory, target picking and the action button, and gathering (axe, pickaxe,
+     branches, berries). ← **in review**
+   - Still to come: the day/night cycle and time module.
+3. Interaction, inventory, gathering: the parts not covered by 2A (more interactables, item use).
 4. Farming (plant, water, grow, harvest; crop data)
 5. Building & crafting (houses, fences, paths, furniture, storage)
 6. Animals & animal products
@@ -151,3 +155,46 @@ slower than about 48 FPS. It raises it again slowly when there is headroom.
 
 **Debugging on the iPad.** Add `?debug` to the URL. It shows FPS, frame time, draw calls,
 triangles and the pixel ratio, and exposes `window.__autumnHaven`.
+
+## Phase 2A: resource gathering
+
+**Content.**
+
+| Kind            | Count     | Tool    | Hits | Yield                                    | Comes back?                                              |
+| --------------- | --------- | ------- | ---- | ---------------------------------------- | -------------------------------------------------------- |
+| Trees           | about 790 | axe     | 4–6  | 3–5 wood and 0–2 branches when felled    | No: leaves a stump (regrowth comes with the time module) |
+| Rocks           | 73        | pickaxe | 3–5  | 1 stone per strike, 1–2 more when broken | After 10 min of play                                     |
+| Fallen branches | 67        | hands   | 1    | branches                                 | After 5 min of play                                      |
+| Berry bushes    | 38        | hands   | 1    | 2–4 wild berries                         | After 4 min of play                                      |
+
+Rim-hill trees, the glade's golden tree and the gate boulders cannot be gathered. The player
+starts with an axe and a pickaxe.
+
+**Layers.**
+
+| Layer                     | Files                                                                                                   | Job                                                                                                                                                                                                 |
+| ------------------------- | ------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Data                      | `data/items.ts`, `data/gathering.ts`                                                                    | Items, stack sizes, node types, tools, hit points, drops, respawn times                                                                                                                             |
+| Rules (pure, unit-tested) | `gameplay/inventory/*`, `gameplay/gathering/{nodes,gathering.state,gathering.system,gathering.save}.ts` | Nodes come from the scatter; ids are built from positions, so saves stay valid if the scatter order changes                                                                                         |
+| Controller                | `gathering/GatheringController.ts`                                                                      | Picks the target (`interaction/targeting.ts`), times each action (wind-up, impact, recovery), applies the hit, fills the inventory, switches colliders (stumps get a smaller one) and runs respawns |
+| View                      | `gathering/gathering.view.ts`                                                                           | Trees shake on each chop and fall away from the player with a bounce; rocks shrink as they are mined; berries and branches pop out; respawns grow back in; a ring marks the target                  |
+| Effects                   | `world/effects/Particles.ts`, `audio/AudioManager.ts`                                                   | Chips, leaves, grit, dust and sparkles drawn in one draw call; synthesized sounds (chop, creak, crash, stone, pickup, berry, deny); camera shake                                                    |
+| Wiring                    | `game/features/GatheringFeature.ts`                                                                     | Connects all of the above to `Game` and to the HUD signals                                                                                                                                          |
+| HUD                       | `ui/hud/*`                                                                                              | Contextual action button (icon, verb, hit pips; tap or hold), resource strip, satchel with 24 slots, "+3 Wood" pickup labels, notices such as "You need an axe"                                     |
+
+**Controls.**
+
+- **Action button:** tap it for one action, or hold it to keep going.
+- **Keyboard:** Space or F does the same.
+- **Tapping a tree, rock, bush or branch** walks the player there and keeps working it until it is
+  done.
+- **Moving** cancels a swing that hasn't landed yet.
+
+**Saving (`save/`).** The game saves to IndexedDB, falling back to localStorage or memory.
+
+| Topic    | Behavior                                                                                             |
+| -------- | ---------------------------------------------------------------------------------------------------- |
+| Schema   | Versioned, with migrations and a backup copy. A save from a newer game version is never overwritten. |
+| Contents | Play time, player position, inventory and every touched node                                         |
+| When     | 1.5 s after progress, every 20 s, and when the app is hidden or closed                               |
+| Reset    | Settings → "Start a new game"                                                                        |

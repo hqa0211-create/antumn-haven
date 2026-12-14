@@ -8,7 +8,8 @@ import { joystickRadius, joystickVector, type StickVector } from './joystick';
  *  - Anywhere else: one-finger drag rotates the camera, two-finger pinch zooms, a quick tap
  *    walks to that spot.
  * Mouse (development): drag = rotate, click = walk there, wheel = zoom.
- * Keyboard (development): WASD / arrows move (Shift = run), Q / E rotate the camera.
+ * Keyboard (development): WASD / arrows move (Shift = run), Q / E rotate the camera,
+ * Space / F = action (chop, mine, pick up).
  *
  * Game code reads `stick` each step and drains look/zoom/tap events each frame.
  */
@@ -210,8 +211,14 @@ export class InputManager {
     this.zoomFactor *= Math.exp(e.deltaY * 0.0012);
   };
 
+  /** Action key (Space / F) held down. */
+  get actionKeyHeld(): boolean {
+    return this.keys.has('Space') || this.keys.has('KeyF');
+  }
+
   private readonly onKeyDown = (e: KeyboardEvent): void => {
     if (e.target instanceof HTMLInputElement) return;
+    if (e.code === 'Space') e.preventDefault();
     this.keys.add(e.code);
     if (/^(Key[WASD]|Arrow)/.test(e.code)) this.hasMoved = true;
   };

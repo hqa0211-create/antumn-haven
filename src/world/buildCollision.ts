@@ -13,18 +13,19 @@ import {
   VILLAGE_HOUSES,
   WELL,
 } from './layout/valley';
-import type { ValleyScatter } from './scatter';
+import { rockRadius, treeRadius, type ValleyScatter } from './scatter';
 import type { Heightfield } from './terrain/heightfield';
 
 /** Builds the collision world for the valley from the layout and the vegetation scatter. */
 export function buildCollision(hf: Heightfield, scatter: ValleyScatter): CollisionWorld {
   const world = new CollisionWorld(hf);
 
+  // Trees and rocks are tagged with their scatter instance so gathering can remove them.
   for (const t of scatter.trees) {
     if (t.y > MAX_WALK_HEIGHT + 1) continue;
-    world.addCircle(t.x, t.z, (t.species === 'pine' ? 0.42 : 0.38) * t.scale);
+    world.addCircle(t.x, t.z, treeRadius(t), t);
   }
-  for (const r of scatter.rocks) world.addCircle(r.x, r.z, 0.62 * r.scale);
+  for (const r of scatter.rocks) world.addCircle(r.x, r.z, rockRadius(r), r);
   for (const s of scatter.standingStones) world.addCircle(s.x, s.z, 0.45 * s.scale);
 
   // Buildings.

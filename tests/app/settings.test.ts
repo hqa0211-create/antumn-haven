@@ -14,7 +14,7 @@ describe('settings', () => {
       getItem: (k: string) => store.get(k) ?? null,
       setItem: (k: string, v: string) => void store.set(k, v),
     };
-    saveSettings({ quality: 'balanced', showStats: true }, storage);
-    expect(loadSettings(storage)).toEqual({ quality: 'balanced', showStats: true });
+    saveSettings({ quality: 'balanced', showStats: true, sound: false }, storage);
+    expect(loadSettings(storage)).toEqual({ quality: 'balanced', showStats: true, sound: false });
   });
 });

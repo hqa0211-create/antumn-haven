@@ -3,7 +3,7 @@ import type { WorldMaterials } from '../../render/materials';
 import type { QualityPreset } from '../../render/quality';
 import { WORLD_HALF } from '../layout/valley';
 import { type Instance, TREE_SPECIES, type TreeInstance, type ValleyScatter } from '../scatter';
-import { instanced } from './instancing';
+import { instanced, type InstanceRef } from './instancing';
 import {
   bushGeometry,
   flowerGeometry,
@@ -64,6 +64,8 @@ export class Vegetation {
   private readonly geometries: BufferGeometry[] = [];
   private quality: QualityPreset;
   private readonly tmp = new Vector3();
+  /** Instance locations of trees, rocks and bushes (gathering moves and hides them). */
+  private readonly refs = new Map<Instance, InstanceRef[]>();
 
   constructor(scatter: ValleyScatter, materials: WorldMaterials, quality: QualityPreset) {
     this.quality = quality;
@@ -84,7 +86,7 @@ export class Vegetation {
         const list = trees.filter((t: TreeInstance) => t.species === species);
         if (!list.length) continue;
         const [g0, g1] = treeGeos.get(species)!;
-        const opts = { castShadow: true, tint, name: `trees-${species}-${key}` };
+        const opts = { castShadow: true, tint, name: `trees-${species}-${key}`, refs: this.refs };
         cell.near.push(instanced(g0, materials.foliage, list, opts));
         cell.far.push(instanced(g1, materials.foliage, list, opts));
       }
@@ -121,6 +123,7 @@ export class Vegetation {
           instanced(geo(rockGeometry(v)), materials.flat, list, {
             castShadow: true,
             name: `rocks-${v}`,
+            refs: this.refs,
           }),
         );
     });
@@ -130,6 +133,7 @@ export class Vegetation {
           instanced(geo(bushGeometry(v)), materials.foliage, list, {
             castShadow: true,
             name: `bushes-${v}`,
+            refs: this.refs,
           }),
         );
     });
@@ -183,6 +187,11 @@ export class Vegetation {
       const d = Math.hypot(c.center.x - focus.x, c.center.z - focus.z);
       c.grass.visible = d < grassR && c.grass.count > 0;
     }
+  }
+
+  /** Where a tree, rock or bush is drawn (both LODs for trees). */
+  refsOf(inst: Instance): readonly InstanceRef[] {
+    return this.refs.get(inst) ?? [];
   }
 
   get stats(): { treeCells: number; grassCells: number } {

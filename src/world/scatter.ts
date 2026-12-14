@@ -52,7 +52,17 @@ export interface ValleyScatter {
   readonly glowMushrooms: Instance[];
   readonly pumpkins: Instance[];
   readonly standingStones: Instance[];
+  /** Fallen branches on the forest floor (collectable). */
+  readonly branches: Instance[];
 }
+
+/** Trunk radius, used for collision and gathering. */
+export const treeRadius = (t: { species: TreeSpecies; scale: number }): number =>
+  (t.species === 'pine' ? 0.42 : 0.38) * t.scale;
+export const rockRadius = (r: Instance): number => 0.62 * r.scale;
+
+/** About 40 % of bushes carry wild berries. */
+export const isBerryBush = (b: Instance): boolean => b.rank < 0.4;
 
 /** True if (x, z) is inside a building footprint (+ margin). */
 export function inBuildingFootprint(x: number, z: number, margin = 0): boolean {
@@ -269,7 +279,23 @@ export function scatterValley(hf: Heightfield): ValleyScatter {
     }
   }
 
+  // ---- Fallen branches (own seed, so the other layers stay put) ----
+  const branches: Instance[] = [];
+  grid(4, 8, (x, z, rng) => {
+    const d = forestDensity(x, z);
+    if (d < 0.15 || rng() > d * 0.75) return;
+    const edge = pathInfluence(x, z).edgeDistance;
+    if (edge < 0.6 || edge > 16) return;
+    if (inClearing(x, z) || inBuildingFootprint(x, z, 1)) return;
+    const h = hf.sample(x, z);
+    if (h < 0.4 || h > MAX_WALK_HEIGHT - 0.5) return;
+    if (trees.some((t) => Math.hypot(t.x - x, t.z - z) < treeRadius(t) + 0.6)) return;
+    if (rocks.some((r) => Math.hypot(r.x - x, r.z - z) < 1.2 * r.scale + 0.4)) return;
+    branches.push(base(x, z, rng, 0.85 + rng() * 0.35, Math.floor(rng() * 2)));
+  });
+
   return {
+    branches,
     trees,
     rocks,
     bushes,

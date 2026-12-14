@@ -16,12 +16,20 @@ const q = new Quaternion();
 const s = new Vector3();
 const e = new Euler();
 
+/** Where one scatter instance is drawn: a mesh and its instance index. */
+export interface InstanceRef {
+  readonly mesh: InstancedMesh;
+  readonly index: number;
+}
+
 export interface InstancedOptions {
   readonly castShadow?: boolean;
   readonly receiveShadow?: boolean;
   readonly yOffset?: number;
   readonly tint?: (inst: Instance) => Color | null;
   readonly name?: string;
+  /** Records where each item went, so it can be moved or hidden later. */
+  readonly refs?: Map<Instance, InstanceRef[]>;
 }
 
 /** Creates an InstancedMesh from scatter instances (position, yaw, uniform scale, optional tint). */
@@ -40,6 +48,11 @@ export function instanced(
     mesh.setMatrixAt(i, m.compose(p, q, s));
     const c = opts.tint?.(it);
     if (c) mesh.setColorAt(i, c);
+    if (opts.refs) {
+      let list = opts.refs.get(it);
+      if (!list) opts.refs.set(it, (list = []));
+      list.push({ mesh, index: i });
+    }
   });
   mesh.instanceMatrix.needsUpdate = true;
   if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
