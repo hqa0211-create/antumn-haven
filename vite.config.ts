@@ -18,15 +18,27 @@ function resolveCommit(): string {
   }
 }
 
+/**
+ * Public base path. Vercel serves from the domain root ('/'); GitHub Pages serves from
+ * '/<repo>/', so its workflow sets BASE_PATH. Always starts and ends with '/'.
+ */
+function resolveBase(): string {
+  const raw = process.env.BASE_PATH?.trim();
+  if (!raw) return '/';
+  return `/${raw.replace(/^\/+|\/+$/g, '')}/`.replace(/^\/\/$/, '/');
+}
+
+const BASE = resolveBase();
 const GAME_TITLE = 'AUTUMN HAVEN';
 const THEME_COLOR = '#2b1810';
 
 export default defineConfig({
+  base: BASE,
   define: {
     __APP_VERSION__: JSON.stringify(pkg.version),
     __BUILD_COMMIT__: JSON.stringify(resolveCommit()),
     __BUILD_TIME__: JSON.stringify(new Date().toISOString()),
-    __BUILD_ENV__: JSON.stringify(process.env.VERCEL_ENV ?? 'local'),
+    __BUILD_ENV__: JSON.stringify(process.env.VERCEL_ENV ?? process.env.BUILD_ENV ?? 'local'),
   },
   resolve: {
     alias: { '@': fileURLToPath(new URL('./src', import.meta.url)) },
@@ -41,23 +53,23 @@ export default defineConfig({
       injectRegister: false,
       includeAssets: ['icons/apple-touch-icon.png', 'icons/icon.svg'],
       manifest: {
-        id: '/',
+        id: BASE,
         name: GAME_TITLE,
         short_name: 'Autumn Haven',
         description: 'A cozy 3D autumn farming and exploration game.',
         lang: 'en',
-        start_url: '/',
-        scope: '/',
+        start_url: BASE,
+        scope: BASE,
         display: 'standalone',
         orientation: 'landscape',
         background_color: THEME_COLOR,
         theme_color: THEME_COLOR,
         categories: ['games', 'entertainment'],
         icons: [
-          { src: '/icons/icon-192.png', sizes: '192x192', type: 'image/png', purpose: 'any' },
-          { src: '/icons/icon-512.png', sizes: '512x512', type: 'image/png', purpose: 'any' },
+          { src: `${BASE}icons/icon-192.png`, sizes: '192x192', type: 'image/png', purpose: 'any' },
+          { src: `${BASE}icons/icon-512.png`, sizes: '512x512', type: 'image/png', purpose: 'any' },
           {
-            src: '/icons/icon-maskable-512.png',
+            src: `${BASE}icons/icon-maskable-512.png`,
             sizes: '512x512',
             type: 'image/png',
             purpose: 'maskable',
@@ -69,7 +81,7 @@ export default defineConfig({
         cleanupOutdatedCaches: true,
         clientsClaim: true,
         skipWaiting: true,
-        navigateFallback: '/index.html',
+        navigateFallback: `${BASE}index.html`,
         // Large 3D assets (glb/ktx2/audio) will get runtime caching rules in Phase 1+,
         // so they are not forced into the precache and the install stays small.
       },

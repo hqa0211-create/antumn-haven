@@ -3,7 +3,7 @@ export function RotatePrompt() {
   return (
     <div class="rotate-prompt" role="status">
       <div class="rotate-prompt__icon" aria-hidden="true" />
-      <p>Please rotate your iPad to landscape</p>
+      <p>Please rotate your device to landscape</p>
     </div>
   );
 }

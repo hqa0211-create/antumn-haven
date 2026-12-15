@@ -1,3 +1,3 @@
 # src/camera
 
-(Phase 1) Elevated third-person camera rig: follow, pinch zoom, two-finger rotate, occlusion fading.
+Elevated isometric-style third-person camera rig: damped follow, drag to rotate, pinch/wheel zoom. The player stays visible behind occluders through a silhouette (see `actors/player/PlayerModel.ts`).
