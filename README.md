@@ -58,6 +58,22 @@ The workflow is designed to run entirely from the iPad:
 `vercel.json` also sets the caching headers: `sw.js` and the manifest are never cached
 (updates arrive promptly), while hashed bundles in `/assets/` are cached for a year.
 
+## Test builds on GitHub Pages
+
+`.github/workflows/pages.yml` builds a test copy of the game on every push to `main` or a
+`claude/**` branch (or by hand under Actions → Run workflow) and publishes it to
+`https://<owner>.github.io/<repo>/`. Production stays on Vercel.
+
+1. Settings → Pages → Build and deployment → Source: **GitHub Actions**.
+2. To deploy from branches other than `main`, allow them under Settings → Environments →
+   `github-pages` → Deployment branches and tags (e.g. add the rule `claude/*`).
+3. GitHub Pages on a **private** repository needs a paid GitHub plan (Pro, Team or Enterprise).
+
+Pages serves the site under `/<repo>/`, so the workflow builds with `BASE_PATH=/<repo>/`.
+Vite, the PWA manifest and the service worker all follow it. Without `BASE_PATH` the build
+targets the domain root, as Vercel needs. GitHub Pages cannot set custom cache headers, so a
+new build may need one extra reload before the service worker picks it up.
+
 ## Project layout
 
 ```
